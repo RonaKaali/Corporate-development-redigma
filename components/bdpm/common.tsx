@@ -8,7 +8,7 @@ import { ErrorState } from "@/components/bdpm/screen-state";
 import { isOk, type ApiResult } from "@/lib/bdpm/api";
 import type { ApiError, ApiOk, Member, RagColor, Stage } from "@/lib/bdpm/types";
 import { RAG_LABELS, stageTitle } from "@/lib/bdpm/labels";
-import { errorMessage } from "@/lib/bdpm/messages";
+import { errorMessage, readErrorMessage } from "@/lib/bdpm/messages";
 
 export function BdpmPage({
   title,
@@ -92,7 +92,8 @@ export function LoadView<P>({
     );
   }
   if (state.kind === "error") {
-    return <ErrorState title="Gagal memuat" description={errorMessage(state.error)} onRetry={reload} />;
+    const notMember = state.error.status === "forbidden" && !state.error.reason;
+    return <ErrorState title={notMember ? "Akun belum terdaftar" : "Gagal memuat"} description={readErrorMessage(state.error)} onRetry={reload} />;
   }
   return <>{children(state.data)}</>;
 }

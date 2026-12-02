@@ -457,6 +457,9 @@ export function createMockApi(opts: {
         if (!input.summary.trim()) return invalid("summary", "Ringkasan wajib diisi");
         result.summary = input.summary.trim();
       }
+      const hasRole = (userId: string, role: T.Role) => roster().some((entry) => entry.userId === userId && entry.roles.includes(role));
+      if (input.pmId && !hasRole(input.pmId, "pm")) return invalid("pmId", "tidak valid");
+      if (input.atasanId && !hasRole(input.atasanId, "atasan")) return invalid("atasanId", "tidak valid");
       if (input.pmId !== undefined) result.pmId = input.pmId;
       if (input.atasanId !== undefined) result.atasanId = input.atasanId;
       result.updatedAt = stamp();
@@ -863,6 +866,44 @@ export function createMockApi(opts: {
       if (failure) return failure;
       const idea = find(id);
       return idea ? { status: "ok", escalations: idea.escalations } : { status: "not_found" };
+    },
+    async createEscalation(id, input) {
+      const failure = await unavailable<{ escalation: T.Escalation }>();
+      if (failure) return failure;
+      const result = await executionWrite(id);
+      if (isErr(result)) return result;
+      const question = input.question.trim();
+      if (!question) return invalid("question", "wajib diisi");
+      const edge = edges.find((entry) => entry.from === result.currentStage && entry.decision === "escalate");
+      if (!edge) return { status: "illegal_transition", allowed: allowed(result) };
+      const timestamp = stamp();
+      result.transitions.push({
+        id: nextId("transisi"),
+        ideaId: result.id,
+        fromStage: result.currentStage,
+        toStage: result.currentStage,
+        decision: "escalate",
+        deciderId: actor.userId,
+        deciderRole: "pm",
+        reason: question,
+        criteriaSnapshot: { result: null, configVersion: 1 },
+        createdAt: timestamp,
+      });
+      const escalation: T.Escalation = {
+        id: nextId("eskalasi"),
+        ideaId: result.id,
+        question,
+        requestedBy: actor.userId,
+        assigneeId: result.atasanId,
+        status: "terbuka",
+        decision: null,
+        decidedAt: null,
+        createdAt: timestamp,
+      };
+      result.escalations.push(escalation);
+      result.updatedAt = timestamp;
+      save();
+      return { status: "ok", escalation };
     },
     async decideEscalation(id, escalationId, input) {
       const failure = await unavailable<{ escalation: T.Escalation }>();

@@ -858,3 +858,398 @@ begin
   reset role;
   raise notice 'BD/PM tracker Slice B tests passed successfully.';
 end $$;
+
+-- ==========================================
+-- D: review fixes (assignee roles, scope/escalation update limits, no anon/service_role access)
+-- ==========================================
+-- D1: idea assignee roles enforced
+do $$
+declare
+  v_count int;
+begin
+  reset role;
+
+  insert into auth.users(id, email)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'riski@example.com'),
+      ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'pmonly@example.com'),
+      ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'bdonly@example.com')
+    on conflict (id) do nothing;
+
+  insert into bdpm.members(user_id, email, display_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'riski@example.com', 'Riski'),
+      ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'pmonly@example.com', 'PM'),
+      ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'bdonly@example.com', 'BD Only')
+    on conflict (user_id) do nothing;
+
+  insert into bdpm.member_roles(user_id, role)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bd'),
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'pm'),
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'atasan'),
+      ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'pm'),
+      ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'bd')
+    on conflict do nothing;
+
+  insert into bdpm.proposers(id, name, contact, created_by)
+    values (
+      '44444444-4444-4444-4444-444444444444',
+      'D1 proposer',
+      'd1@example.com',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+    )
+    on conflict (id) do nothing;
+
+  insert into bdpm.ideas(
+    id, title, summary, proposer_id, bd_id, pm_id, atasan_id,
+    current_stage, status
+  )
+  values (
+    '44444444-4444-4444-4444-444444444444',
+    'D1 idea',
+    '',
+    '44444444-4444-4444-4444-444444444444',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'wawancara',
+    'aktif'
+  )
+  on conflict (id) do nothing;
+
+  perform set_config('bdpm.transition', 'on', true);
+  update bdpm.ideas
+     set current_stage = 'pelaksanaan'
+   where id = '44444444-4444-4444-4444-444444444444';
+  perform set_config('bdpm.transition', 'off', true);
+
+  perform set_config(
+    'request.jwt.claim.sub',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    false
+  );
+  set role authenticated;
+
+  begin
+    update bdpm.ideas
+       set atasan_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+     where id = '44444444-4444-4444-4444-444444444444';
+    raise exception 'D1 failed: atasan update succeeded';
+  exception
+    when sqlstate 'BD400' then null;
+  end;
+
+  begin
+    update bdpm.ideas
+       set pm_id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'
+     where id = '44444444-4444-4444-4444-444444444444';
+    raise exception 'D1 failed: pm update succeeded for non-pm';
+  exception
+    when sqlstate 'BD400' then null;
+  end;
+
+  begin
+    insert into bdpm.ideas(
+      id, title, summary, proposer_id, bd_id, pm_id, atasan_id,
+      current_stage, status
+    )
+    values (
+      '44444444-4444-4444-4444-444444444445',
+      'D1 rejected insert',
+      '',
+      '44444444-4444-4444-4444-444444444444',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      'wawancara',
+      'aktif'
+    );
+    raise exception 'D1 failed: insert with invalid atasan succeeded';
+  exception
+    when sqlstate 'BD400' then null;
+  end;
+
+  update bdpm.ideas
+     set pm_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+   where id = '44444444-4444-4444-4444-444444444444';
+
+  select count(*) into v_count
+    from bdpm.ideas
+   where id = '44444444-4444-4444-4444-444444444444'
+     and pm_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+
+  if v_count <> 1 then
+    raise exception 'D1 failed: valid pm assignment not stored';
+  end if;
+
+  reset role;
+  delete from bdpm.ideas
+   where id in (
+     '44444444-4444-4444-4444-444444444444',
+     '44444444-4444-4444-4444-444444444445'
+   );
+  delete from bdpm.proposers
+   where id = '44444444-4444-4444-4444-444444444444';
+  delete from bdpm.member_roles
+   where user_id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+  delete from bdpm.members
+   where user_id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+  delete from auth.users
+   where id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+end $$;
+
+-- D2: scope and escalation update boundaries
+do $$
+declare
+  v_count int;
+  v_scope_id uuid;
+  v_scope_id_2 uuid;
+  v_escalation_id uuid;
+begin
+  reset role;
+
+  insert into bdpm.proposers(id, name, contact, created_by)
+    values (
+      '44444444-4444-4444-4444-444444444444',
+      'D2 proposer',
+      'd2@example.com',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+    )
+    on conflict (id) do nothing;
+
+  insert into bdpm.ideas(
+    id, title, summary, proposer_id, bd_id, pm_id, atasan_id,
+    current_stage, status
+  )
+  values (
+    '44444444-4444-4444-4444-444444444444',
+    'D2 idea',
+    '',
+    '44444444-4444-4444-4444-444444444444',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'pelaksanaan',
+    'aktif'
+  )
+  on conflict (id) do nothing;
+
+  insert into bdpm.scope_changes(
+    idea_id, proposal, reason, proposed_by
+  )
+  values (
+    '44444444-4444-4444-4444-444444444444',
+    'proposal',
+    'reason',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  )
+  returning id into v_scope_id;
+
+  perform set_config(
+    'request.jwt.claim.sub',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    false
+  );
+  set role authenticated;
+
+  begin
+    update bdpm.scope_changes
+       set idea_id = '22222222-2222-2222-2222-222222222222'
+     where id = v_scope_id;
+    raise exception 'D2 failed: scope idea_id update succeeded';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    update bdpm.scope_changes
+       set proposal = 'x'
+     where id = v_scope_id;
+    raise exception 'D2 failed: scope proposal update succeeded';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  update bdpm.scope_changes
+     set status = 'disetujui',
+         decided_by = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+         decision_note = 'ok',
+         decided_at = now()
+   where id = v_scope_id;
+
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then
+    raise exception 'D2 failed: expected one scope decision, got %', v_count;
+  end if;
+
+  reset role;
+  perform set_config('bdpm.transition', 'on', true);
+  update bdpm.ideas
+     set current_stage = 'saring'
+   where id = '44444444-4444-4444-4444-444444444444';
+  perform set_config('bdpm.transition', 'off', true);
+
+  insert into bdpm.scope_changes(
+    idea_id, proposal, reason, proposed_by
+  )
+  values (
+    '44444444-4444-4444-4444-444444444444',
+    'proposal 2',
+    'reason 2',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  )
+  returning id into v_scope_id_2;
+
+  perform set_config(
+    'request.jwt.claim.sub',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    false
+  );
+  set role authenticated;
+
+  update bdpm.scope_changes
+     set status = 'disetujui',
+         decided_by = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+         decision_note = 'ok',
+         decided_at = now()
+   where id = v_scope_id_2;
+
+  get diagnostics v_count = row_count;
+  if v_count <> 0 then
+    raise exception 'D2 failed: scope decision outside stage window updated % rows', v_count;
+  end if;
+
+  reset role;
+
+  insert into bdpm.escalations(
+    idea_id, question, requested_by, assignee_id
+  )
+  values (
+    '44444444-4444-4444-4444-444444444444',
+    'question',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  )
+  returning id into v_escalation_id;
+
+  perform set_config('bdpm.transition', 'on', true);
+  update bdpm.ideas
+     set current_stage = 'pelaksanaan'
+   where id = '44444444-4444-4444-4444-444444444444';
+  perform set_config('bdpm.transition', 'off', true);
+
+  perform set_config(
+    'request.jwt.claim.sub',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    false
+  );
+  set role authenticated;
+
+  begin
+    update bdpm.escalations
+       set idea_id = '22222222-2222-2222-2222-222222222222'
+     where id = v_escalation_id;
+    raise exception 'D2 failed: escalation idea_id update succeeded';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    update bdpm.escalations
+       set question = 'x'
+     where id = v_escalation_id;
+    raise exception 'D2 failed: escalation question update succeeded';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  update bdpm.escalations
+     set status = 'diputus',
+         decision = 'ok',
+         decided_at = now()
+   where id = v_escalation_id;
+
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then
+    raise exception 'D2 failed: expected one escalation decision, got %', v_count;
+  end if;
+
+  begin
+    insert into bdpm.scope_changes(idea_id, proposal, reason, proposed_by, status)
+    values ('44444444-4444-4444-4444-444444444444', 'self approve', 'r', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'disetujui');
+    raise exception 'D2 failed: pm inserted an already approved scope change';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into bdpm.escalations(
+      idea_id, question, requested_by, assignee_id
+    )
+    values (
+      '44444444-4444-4444-4444-444444444444',
+      'direct insert',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+    );
+    raise exception 'D2 failed: direct escalation insert succeeded';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  reset role;
+  delete from bdpm.escalations where id = v_escalation_id;
+  delete from bdpm.scope_changes where id in (v_scope_id, v_scope_id_2);
+  delete from bdpm.ideas
+   where id = '44444444-4444-4444-4444-444444444444';
+  delete from bdpm.proposers
+   where id = '44444444-4444-4444-4444-444444444444';
+end $$;
+
+-- D3: anon and service_role receive no bdpm access
+do $$
+declare
+  r record;
+begin
+  if has_schema_privilege('anon', 'bdpm', 'USAGE') then
+    raise exception 'D3 failed: anon has bdpm usage';
+  end if;
+
+  if has_schema_privilege('anon', 'bdpm_private', 'USAGE') then
+    raise exception 'D3 failed: anon has bdpm_private usage';
+  end if;
+
+  for r in
+    select c.relname
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'bdpm'
+       and c.relkind in ('r', 'v')
+  loop
+    if has_table_privilege('anon', format('bdpm.%I', r.relname), 'SELECT')
+       or has_table_privilege('anon', format('bdpm.%I', r.relname), 'INSERT')
+       or has_table_privilege('anon', format('bdpm.%I', r.relname), 'UPDATE')
+       or has_table_privilege('anon', format('bdpm.%I', r.relname), 'DELETE') then
+      raise exception 'D3 failed: anon has privilege on bdpm.%', r.relname;
+    end if;
+  end loop;
+
+  if has_schema_privilege('service_role', 'bdpm', 'USAGE') then
+    raise exception 'D3 failed: service_role has bdpm usage';
+  end if;
+
+  for r in
+    select c.relname
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'bdpm'
+       and c.relkind in ('r', 'v')
+  loop
+    if has_table_privilege('service_role', format('bdpm.%I', r.relname), 'SELECT') then
+      raise exception 'D3 failed: service_role has SELECT on bdpm.%', r.relname;
+    end if;
+  end loop;
+end $$;
+
+do $$ begin raise notice 'BD/PM tracker Slice D tests passed successfully.'; end $$;

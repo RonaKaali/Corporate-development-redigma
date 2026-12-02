@@ -31,7 +31,10 @@ export function StageActions({
 
   const api = getBdpmApi();
 
-  if (idea.allowedActions.length === 0 || idea.status === "selesai" || idea.status === "tidak_dilanjutkan") {
+  // Eskalasi punya formulir sendiri di bagian Eskalasi (endpoint /escalations, sama dengan aksi escalate).
+  const actions = idea.allowedActions.filter((action) => action.decision !== "escalate");
+
+  if (actions.length === 0 || idea.status === "selesai" || idea.status === "tidak_dilanjutkan") {
     return (
       <p className="text-muted-foreground text-sm">
         {idea.status === "selesai" || idea.status === "tidak_dilanjutkan"
@@ -87,7 +90,7 @@ export function StageActions({
     <div className="space-y-3">
       {!selectedAction ? (
         <div className="flex flex-wrap gap-2">
-          {idea.allowedActions.map((action) => {
+          {actions.map((action) => {
             const isGoClose = action.decision === "go" || action.decision === "close";
             return (
               <button

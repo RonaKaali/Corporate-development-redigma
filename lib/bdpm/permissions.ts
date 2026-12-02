@@ -9,6 +9,7 @@ export type Section =
   | "board"
   | "closing"
   | "signOff"
+  | "escalationCreate"
   | "escalationDecision"
   | "scopeCreate"
   | "scopeDecision";
@@ -23,6 +24,7 @@ const WINDOWS: Record<Section, { roles: Role[]; stages: Stage[] | "non_terminal"
   programDoc: { roles: ["bd", "pm"], stages: ["validasi_scqa", "keputusan", "dokumen_kejelasan"] },
   assignPm: { roles: ["bd", "atasan"], stages: "non_terminal" },
   board: { roles: ["pm"], stages: EXECUTION },
+  escalationCreate: { roles: ["pm"], stages: ["pelaksanaan", "pemantauan"] },
   escalationDecision: { roles: ["atasan"], stages: EXECUTION },
   scopeCreate: { roles: ["pm"], stages: EXECUTION },
   scopeDecision: { roles: ["atasan"], stages: EXECUTION },
@@ -42,6 +44,14 @@ export function canEdit(section: Section, idea: IdeaRef, actor: Actor): boolean 
   const window = WINDOWS[section];
   const inStage = window.stages === "non_terminal" || window.stages.includes(idea.currentStage);
   return inStage && window.roles.some((role) => holds(role, idea, actor));
+}
+
+export function canDecideScope(idea: IdeaRef, actor: Actor, change: { status: string }): boolean {
+  return change.status === "diajukan" && canEdit("scopeDecision", idea, actor);
+}
+
+export function canDecideEscalation(idea: IdeaRef, actor: Actor, esc: { status: string; assigneeId: string }): boolean {
+  return esc.status === "terbuka" && esc.assigneeId === actor.userId && canEdit("escalationDecision", idea, actor);
 }
 
 const VISIBLE_FROM: Record<"scqa" | "programDoc" | "board" | "monitoring" | "scope" | "closing", Stage> = {

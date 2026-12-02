@@ -57,9 +57,11 @@ describe("bdpm http", () => {
     const down = toResponse(new BdpmDbError({ message: "TypeError: fetch failed", code: "" }));
     expect(down.status).toBe(503);
     expect(await body(down)).toEqual({ status: "unavailable" });
-    const ops = new Error("x");
-    ops.name = "OpsUnavailableError";
-    expect(toResponse(ops).status).toBe(503);
+    const legacy = new Error("x");
+    legacy.name = "OpsUnavailableError";
+    const legacyResponse = toResponse(legacy);
+    expect(legacyResponse.status).toBe(500);
+    expect(await body(legacyResponse)).toEqual({ status: "error" });
     const boom = toResponse(new Error("secret detail"));
     expect(boom.status).toBe(500);
     expect(await body(boom)).toEqual({ status: "error" });

@@ -1,5 +1,11 @@
 import { actionLabel, fieldLabel, STAGE_LABELS } from "./labels";
-import type { ApiError } from "./types";
+import type { ApiError, Stage } from "./types";
+
+export function issueMessage(issue: { path: string; message: string }): string {
+  if (issue.path === "pmId") return "Pilih anggota yang punya peran PM.";
+  if (issue.path === "atasanId") return "Pilih anggota yang punya peran atasan.";
+  return issue.message;
+}
 
 export function errorMessage(error: ApiError): string {
   switch (error.status) {
@@ -11,7 +17,7 @@ export function errorMessage(error: ApiError): string {
       return "Kamu tidak punya akses untuk aksi ini.";
     case "invalid":
       return error.issues.length
-        ? `Data belum valid: ${error.issues.map((issue) => issue.message).join("; ")}`
+        ? `Data belum valid: ${error.issues.map(issueMessage).join("; ")}`
         : "Data belum valid.";
     case "not_found":
       return "Data tidak ditemukan. Mungkin sudah dihapus.";
@@ -24,10 +30,21 @@ export function errorMessage(error: ApiError): string {
     case "criteria_unmet":
       return `Syarat belum lengkap: ${error.missing.map(fieldLabel).join(", ")}`;
     case "unavailable":
-      return "Layanan BD/PM belum tersedia. Coba lagi sebentar.";
+      return "Server tidak bisa menjangkau database atau jaringan terputus. Coba lagi sebentar.";
     case "error":
-      return "Terjadi kesalahan di server. Coba lagi.";
+      return "Terjadi kesalahan tak terduga di server. Coba lagi nanti. Kalau berulang, hubungi admin.";
   }
+}
+
+export function readErrorMessage(error: ApiError): string {
+  if (error.status === "forbidden" && !error.reason) {
+    return "Akunmu belum terdaftar sebagai anggota tim BD/PM. Minta admin menambahkan akunmu, lalu muat ulang halaman ini.";
+  }
+  return errorMessage(error);
+}
+
+export function escalationStageMessage(stage: Stage): string {
+  return `Eskalasi hanya bisa diajukan di tahap Pelaksanaan atau Pemantauan. Tahap sekarang: ${STAGE_LABELS[stage]}.`;
 }
 
 const rupiah = new Intl.NumberFormat("id-ID", {
