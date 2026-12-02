@@ -14,8 +14,8 @@ describe("errorMessage", () => {
     [{ status: "conflict" }, "Data sudah berubah atau bentrok. Muat ulang lalu coba lagi."],
     [{ status: "illegal_transition", allowed: [] }, "Aksi ini tidak berlaku di tahap sekarang."],
     [{ status: "criteria_unmet", missing: ["idea.pm_id"] }, "Syarat belum lengkap: PM ditunjuk"],
-    [{ status: "unavailable" }, "Layanan BD/PM belum tersedia. Coba lagi sebentar."],
-    [{ status: "error" }, "Terjadi kesalahan di server. Coba lagi."],
+    [{ status: "unavailable" }, "Server tidak bisa menjangkau database atau jaringan terputus. Coba lagi sebentar."],
+    [{ status: "error" }, "Terjadi kesalahan tak terduga di server. Coba lagi nanti. Kalau berulang, hubungi admin."],
   ])("memetakan $status", (error, message) => {
     expect(errorMessage(error)).toBe(message);
   });

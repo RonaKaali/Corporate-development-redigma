@@ -1,17 +1,8 @@
-# REDIGMA BD/PM tracker
-# Project ref: jccxekakcysnuwfybdle, SHARED with REDIGMA Super App v2.
-# This repo owns schema bdpm only. Do NOT run `supabase config push` or `supabase db push`
-# from here: the exposed-schema list below mirrors the Super App so a push cannot drop its schemas.
-# Migrations are applied by DevOps / IT Leader only.
-
-project_id = "jccxekakcysnuwfybdle"
-
-[api]
-enabled = true
-# bdpm_private holds security-definer helpers for schema bdpm. Never expose it.
-schemas = ["public", "core", "crm", "commerce", "fulfillment", "inbox", "integration", "app", "ops", "marketing", "bdpm"]
-extra_search_path = ["public", "extensions"]
-max_rows = 1000
+# REDIGMA BD/PM tracker: local Supabase CLI settings only.
+# Live project jccxekakcysnuwfybdle is SHARED with Super App v2. This file deliberately has no
+# project_id and no [api] block, so nothing here can overwrite the live API settings.
+# Never run `supabase config push` or `supabase db push` from this repo.
+# The migration is applied as SQL by DevOps after approval; `bdpm` is exposed in the Dashboard then.
 
 [db]
 major_version = 15
