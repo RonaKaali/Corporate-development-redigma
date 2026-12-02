@@ -105,34 +105,40 @@ echo "=== apply bdpm migration ==="
 psql_cmd -1 -f "$MIGRATION" >/tmp/redigma-bdpm-1.log 2>&1
 echo "bdpm applied ($(wc -l < /tmp/redigma-bdpm-1.log) log lines)"
 
-if ! grep -q "Riski account not found" /tmp/redigma-bdpm-1.log; then
-  echo "Expected 'Riski account not found' notice in migration log" >&2
+echo "=== migration has no member seed and does not read auth.users ==="
+if grep -nE "TODO_RISKI_EMAIL|from auth\.users|member seed" "$MIGRATION"; then
+  echo "member seed belongs in supabase/ops/seed-member.sql, not in the migration" >&2
   exit 1
 fi
 
 MEMBER_COUNT="$(psql_cmd -tAc "select count(*) from bdpm.members;")"
 if [[ "$MEMBER_COUNT" -ne 0 ]]; then
-  echo "Expected 0 members initially before seed, got $MEMBER_COUNT" >&2
+  echo "Expected 0 members after migration, got $MEMBER_COUNT" >&2
   exit 1
 fi
 
-echo "=== extract member seed block and run twice ==="
-python3 - "$MIGRATION" <<'PY'
-from pathlib import Path
-import sys
-text = Path(sys.argv[1]).read_text()
-marker = "-- bdpm member seed (TODO_RISKI_EMAIL)"
-start = text.index("do $$", text.index(marker))
-end = text.index("end $$;", start) + len("end $$;")
-Path("/tmp/redigma-bdpm-seed.sql").write_text(text[start:end] + "\n")
-PY
+echo "=== ops seed script (supabase/ops/seed-member.sql) ==="
+SEED="supabase/ops/seed-member.sql"
+expect_seed_fail() {
+  local label="$1"; shift
+  if psql "$DATABASE_URL" -q "$@" -f "$SEED" >/dev/null 2>&1; then
+    echo "seed should fail: $label" >&2
+    exit 1
+  fi
+}
+expect_seed_fail "missing email" -v name='Riski Setiadi'
+expect_seed_fail "missing name" -v email=seed@example.com
+expect_seed_fail "unknown auth user" -v email=seed@example.com -v name='Riski Setiadi'
 
-psql_cmd -v ON_ERROR_STOP=1 <<'SQL'
-insert into auth.users (id, email) values ('99999999-9999-9999-9999-999999999999', 'todo_riski_email') on conflict (id) do nothing;
-SQL
+psql_cmd -qc "insert into auth.users (id, email) values ('99999999-9999-9999-9999-999999999999', 'Seed@Example.com') on conflict (id) do nothing;"
+expect_seed_fail "bad role" -v email=seed@example.com -v name='Riski Setiadi' -v roles=bd,boss
+if [[ "$(psql_cmd -tAc "select count(*) from bdpm.members;")" -ne 0 ]]; then
+  echo "failed seed must not leave a member row" >&2
+  exit 1
+fi
 
-psql_cmd -1 -f /tmp/redigma-bdpm-seed.sql
-psql_cmd -1 -f /tmp/redigma-bdpm-seed.sql
+psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -v email=seed@example.com -v name='Riski Setiadi' -f "$SEED" >/dev/null
+psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -v email=seed@example.com -v name='Riski Setiadi' -f "$SEED" >/dev/null
 
 SEED_MEMBERS="$(psql_cmd -tAc "select count(*) from bdpm.members;")"
 SEED_ROLES="$(psql_cmd -tAc "select count(*) from bdpm.member_roles;")"

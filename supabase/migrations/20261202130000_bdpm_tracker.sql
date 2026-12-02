@@ -999,11 +999,4 @@ begin
   end if;
 end $$;
 
--- bdpm member seed (TODO_RISKI_EMAIL)
-do $$ declare v_uid uuid; begin
-  if to_regclass('auth.users') is null then raise notice 'bdpm seed: auth.users absent, member seed skipped'; return; end if;
-  execute 'select id from auth.users where lower(email) = lower($1)' into v_uid using 'TODO_RISKI_EMAIL';
-  if v_uid is null then raise notice 'bdpm seed: Riski account not found (TODO_RISKI_EMAIL), member seed skipped'; return; end if;
-  insert into bdpm.members(user_id,email,display_name) values (v_uid,'TODO_RISKI_EMAIL','Riski Setiadi') on conflict (user_id) do nothing;
-  insert into bdpm.member_roles(user_id,role) values (v_uid,'bd'),(v_uid,'pm'),(v_uid,'atasan') on conflict do nothing;
-end $$;
+-- Members are seeded by DevOps after approval with supabase/ops/seed-member.sql (not here).
