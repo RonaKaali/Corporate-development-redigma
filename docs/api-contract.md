@@ -146,7 +146,7 @@ All routes are prefixed with `/api/bdpm` and require BD/PM tracker membership.
 | POST | `/ideas/[id]/scope-changes` | `pm` | `ScopeChangeInput` | `{ scopeChange: ScopeChange }` | Propose scope or budget change |
 | POST | `/ideas/[id]/scope-changes/[changeId]/decision` | `atasan` | `ScopeDecisionInput` | `{ scopeChange: ScopeChange }` | Approve or reject scope change |
 | GET | `/ideas/[id]/escalations` | Member | - | `{ escalations: Escalation[] }` | List escalations |
-| POST | `/ideas/[id]/escalations` | `pm` | `EscalationInput` | `{ escalation: Escalation }` | Raise escalation |
+| POST | `/ideas/[id]/escalations` | `pm` | `EscalationInput` | `{ escalation: Escalation }` | Raise escalation. Same as transition `escalate` (one RPC: audit row in transitions + escalation). Only at `pelaksanaan` / `pemantauan`, else 422 `illegal_transition` |
 | POST | `/ideas/[id]/escalations/[escId]/decision` | `atasan` | `EscalationDecisionInput` | `{ escalation: Escalation }` | Decide on escalation |
 | GET | `/ideas/[id]/closing` | Member | - | `{ closing: Closing }` | Get closing document |
 | PUT | `/ideas/[id]/closing` | `pm` | `ClosingInput` | `{ closing: Closing }` | Prepare closing documentation |
@@ -694,6 +694,7 @@ export interface ClosingInput {
 
 ## 8. RLS & DB Objects Summary
 - **Schema**: `bdpm`
+- **DB integrity (review fixes 2026-12-02)**: trigger: `ideas.pm_id` must hold role `pm`, `atasan_id` role `atasan` (BD400 -> 400 path `pmId` / `atasanId`), also for direct REST writes. `scope_changes` / `escalations` updatable only on decision columns (column grants); decisions need an open row, the assigned atasan and the board window. Scope change insert must be `diajukan`. No direct escalation insert: only `bdpm.apply_transition`. Migration is re-runnable (`drop ... if exists`). anon and service_role have no access to `bdpm` / `bdpm_private`.
 - **Private Schema**: `bdpm_private` (security definer helper functions: `is_member()`, `has_role(role)`, `can_read()` = `is_member()`). No `ops.*` reference anywhere (CI script fails if one appears).
 - **RLS Policy**: Deny by default. Every table has RLS enabled with no anon grants. Select requires `is_member()` (via `can_read()`). Insert, update, and delete are governed by strict member role checks.
 - **Config Tables**: `config_criteria`, `config_rag`, `config_approval`, `config_closing`, `config_feedback`, `config_kpi` are readable by members; write policies are omitted for phase 1.
@@ -705,6 +706,7 @@ export interface ClosingInput {
 - **Config TOML**: `bdpm` added to Supabase API exposed schemas. Grants restricted strictly to `authenticated`.
 
 ## 9. Seed
+- **Member seed moved out of the migration** (review 2026-12-02): DevOps runs `supabase/ops/seed-member.sql` after approval: `psql -v ON_ERROR_STOP=1 -v email=<auth email> -v name='<display name>' [-v roles=bd,pm,atasan] -f supabase/ops/seed-member.sql`. Fails on unknown auth user or bad role; idempotent. The block below is historical.
 - **Config**: Seeded with default criteria, RAG thresholds, approval flows, closing roles, feedback templates, and KPI definitions at version `1`.
 - **Member**: Riski Setiadi (`bd`, `pm`, `atasan`).
 - **Auth Placeholder**: Migration uses email lookup guarded to no-op (raising a notice) if not found:
@@ -759,3 +761,6 @@ export interface ClosingInput {
 20. Scope approval (phase 1) records the decision only (`scope_changes.status`, `decision_note`). It does NOT update the program doc, plan, schedule or costs. Locked by a test.
 21. GET /members accepts `?role=bd|pm|atasan` (optional). FE intake `atasanId` select uses `GET /api/bdpm/members?role=atasan`. Missing or "" role = all members; unknown role -> 400 path `role` "pilihan tidak dikenal".
 22. Repo / auth (plan change 2026-12-02 13:32 WIB): standalone repo `REDIGMA-Team/redigma-bdpm-tracker`, paths are repo-root (`app/api/bdpm`, `lib/bdpm`, `supabase/`). Existing Supabase auth; FE owns `/login`. No ops fallback: `Actor.opsRole` removed; non-member -> 403; member with no roles -> read-only.
+23. POST /ideas/[id]/escalations (review fix 2026-12-02): runs `bdpm.apply_transition(decision escalate, from = to = current stage, reason = question)` so every escalation has its `stage_transitions` audit row (atomic). Allowed only where `escalate` is an edge (`pelaksanaan`, `pemantauan`); at `perencanaan` / `penutupan` -> 422 `illegal_transition` (with `allowed`). Window 403s (`read_only`, `stage_locked`) unchanged. Response unchanged: 201 `{ escalation }`.
+24. GET /proposers `?q=`: `%`, `_` and `\` are matched literally (escaped), no longer dropped.
+25. Unknown errors are 500 `{status:"error"}`; the old ops-unavailable 503 branch is removed (only Supabase network failure gives 503).

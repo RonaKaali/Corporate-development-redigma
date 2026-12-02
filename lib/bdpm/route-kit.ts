@@ -2,10 +2,12 @@ import "server-only";
 import type { BdpmDb } from "./db";
 import { writeBlock } from "./guards";
 import type { WriteWindow } from "./guards";
-import { forbidden, invalid } from "./http";
+import { BdpmDbError, BdpmHttpError, forbidden, invalid } from "./http";
 import { todayWib } from "./rag";
-import { getStageContext } from "./repository";
-import type { Actor, StageContext } from "./types";
+import { applyTransition, getConfig, getStageContext } from "./repository";
+import type { AppliedTransition } from "./repository";
+import { allowedActions } from "./stage-machine";
+import type { Actor, StageContext, TransitionInput } from "./types";
 import { parseUuidParam } from "./validate";
 
 export const today = (): string => todayWib(new Date());
@@ -27,4 +29,17 @@ export async function guardIdea(db: BdpmDb, actor: Actor, ideaId: string, window
   const block = writeBlock(window, idea, actor);
   if (block) throw forbidden(block.reason ?? undefined);
   return idea;
+}
+
+/** Runs bdpm.apply_transition; BD422 becomes 422 illegal_transition with the caller's allowed actions. */
+export async function applyTransitionOr422(db: BdpmDb, actor: Actor, ideaId: string, input: TransitionInput): Promise<AppliedTransition> {
+  try {
+    return await applyTransition(db, ideaId, input);
+  } catch (error) {
+    if (error instanceof BdpmDbError && error.code === "BD422") {
+      const [config, idea] = await Promise.all([getConfig(db), getStageContext(db, ideaId)]);
+      throw new BdpmHttpError(422, { status: "illegal_transition", allowed: allowedActions(idea, actor, config.criteria) });
+    }
+    throw error;
+  }
 }

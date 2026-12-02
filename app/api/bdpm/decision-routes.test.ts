@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BdpmDbError } from "@/lib/bdpm/http";
 import {
   CHILD_ID,
   IDEA_ID,
@@ -9,16 +10,19 @@ import {
   reader,
   params,
   pmActor,
+  testConfig,
 } from "@/lib/bdpm/testing/route-helpers";
 
 const requireBdpmActor = vi.hoisted(() => vi.fn());
 const repo = vi.hoisted(() => ({
   getStageContext: vi.fn(),
+  getConfig: vi.fn(),
+  applyTransition: vi.fn(),
+  getEscalation: vi.fn(),
   createScopeChange: vi.fn(),
   listScopeChanges: vi.fn(),
   decideScopeChange: vi.fn(),
   listEscalations: vi.fn(),
-  createEscalation: vi.fn(),
   decideEscalation: vi.fn(),
   getClosing: vi.fn(),
   upsertClosing: vi.fn(),
@@ -74,10 +78,18 @@ describe("bdpm decision routes", () => {
     repo.listEscalations.mockResolvedValue([]);
     expect(await (await collection.GET(jsonRequest(`${base}/escalations`, "GET"), idOnly)).json()).toEqual({ status: "ok", escalations: [] });
     as(pmActor);
-    repo.createEscalation.mockResolvedValue({ id: "e1" });
+    repo.applyTransition.mockResolvedValue({ transitionId: "t1", rejectionNoticeId: null, escalationId: "e1" });
+    repo.getEscalation.mockResolvedValue({ id: "e1" });
     const raised = await collection.POST(jsonRequest(`${base}/escalations`, "POST", { question: "tambah budget?" }), idOnly);
     expect(raised.status).toBe(201);
-    expect(repo.createEscalation).toHaveBeenCalledWith(db, ideaAt("pemantauan"), pmActor, { question: "tambah budget?" });
+    expect(repo.applyTransition).toHaveBeenCalledWith(db, IDEA_ID, {
+      decision: "escalate",
+      toStage: "pemantauan",
+      expectedFromStage: "pemantauan",
+      reason: "tambah budget?",
+    });
+    expect(repo.getEscalation).toHaveBeenCalledWith(db, "e1");
+    expect(await raised.json()).toEqual({ status: "ok", escalation: { id: "e1" } });
     as(atasanActor);
     repo.decideEscalation.mockResolvedValue({ id: CHILD_ID, status: "diputus" });
     const decided = await (await import("./ideas/[id]/escalations/[escId]/decision/route")).POST(
@@ -85,6 +97,24 @@ describe("bdpm decision routes", () => {
       params({ id: IDEA_ID, escId: CHILD_ID }),
     );
     expect(await decided.json()).toEqual({ status: "ok", escalation: { id: CHILD_ID, status: "diputus" } });
+  });
+
+  it("escalations POST: 422 illegal_transition where escalate is not an edge, 403 for readers", async () => {
+    const collection = await import("./ideas/[id]/escalations/route");
+    as(pmActor);
+    at("perencanaan");
+    repo.getConfig.mockResolvedValue(testConfig);
+    repo.applyTransition.mockRejectedValue(new BdpmDbError({ code: "BD422", message: "x" }));
+    const response = await collection.POST(jsonRequest(`${base}/escalations`, "POST", { question: "tambah budget?" }), idOnly);
+    expect(response.status).toBe(422);
+    const body = (await response.json()) as { status: string; allowed: unknown };
+    expect(body.status).toBe("illegal_transition");
+    expect(Array.isArray(body.allowed)).toBe(true);
+    expect(repo.getEscalation).not.toHaveBeenCalled();
+    as(reader);
+    at("pelaksanaan");
+    expect((await collection.POST(jsonRequest(`${base}/escalations`, "POST", { question: "q" }), idOnly)).status).toBe(403);
+    expect(repo.applyTransition).toHaveBeenCalledTimes(1);
   });
 
   it("closing: GET for readers, PUT by pm only in penutupan, sign-off by atasan", async () => {
