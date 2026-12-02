@@ -1,0 +1,294 @@
+"use client";
+
+import { useState, useEffect, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { BdpmPage, Field, FormError } from "@/components/bdpm/common";
+import { getBdpmApi } from "@/lib/bdpm/source";
+import { errorMessage } from "@/lib/bdpm/messages";
+import { isOk } from "@/lib/bdpm/api";
+import type { Member } from "@/lib/bdpm/types";
+
+
+export function IntakeScreen() {
+  const router = useRouter();
+  const api = getBdpmApi();
+
+  const [title, setTitle] = useState("");
+  const [summary, setSummary] = useState("");
+  const [atasanId, setAtasanId] = useState("");
+  const [name, setName] = useState("");
+  const [contact, setContact] = useState("");
+  const [org, setOrg] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [atasans, setAtasans] = useState<Member[]>([]);
+  const [loadingAtasans, setLoadingAtasans] = useState(true);
+  const [atasanError, setAtasanError] = useState(false);
+  const [actorIsAtasan, setActorIsAtasan] = useState(false);
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [generalError, setGeneralError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadData = async () => {
+      try {
+        const [meRes, membersRes] = await Promise.all([
+          api.me(),
+          api.members("atasan"),
+        ]);
+
+        if (!isMounted) return;
+
+        let isAtasan = false;
+        let actorMember: Member | null = null;
+
+        if (isOk(meRes) && meRes.actor) {
+          const roles = meRes.actor.roles || [];
+          if (roles.includes("atasan")) {
+            isAtasan = true;
+            actorMember = {
+              userId: meRes.actor.userId,
+              email: meRes.actor.email,
+              displayName: meRes.actor.displayName,
+              roles: meRes.actor.roles,
+            };
+          }
+        }
+        setActorIsAtasan(isAtasan);
+
+        if (isOk(membersRes)) {
+          const filtered = membersRes.members.filter((m) => m.roles && m.roles.includes("atasan"));
+          let finalAtasans = filtered;
+
+          if (actorMember) {
+            const exists = filtered.some((m) => m.userId === actorMember?.userId);
+            if (!exists) {
+              finalAtasans = [actorMember, ...filtered];
+            } else {
+              finalAtasans = [
+                actorMember,
+                ...filtered.filter((m) => m.userId !== actorMember?.userId),
+              ];
+            }
+          }
+
+          setAtasans(finalAtasans);
+          if (finalAtasans.length > 0) {
+            setAtasanId(finalAtasans[0].userId);
+          }
+          setLoadingAtasans(false);
+        } else {
+          if (actorMember) {
+            setAtasans([actorMember]);
+            setAtasanId(actorMember.userId);
+            setLoadingAtasans(false);
+          } else {
+            setAtasanError(true);
+            setLoadingAtasans(false);
+          }
+        }
+      } catch {
+        if (!isMounted) return;
+        setAtasanError(true);
+        setLoadingAtasans(false);
+      }
+    };
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [api]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!title.trim()) errs.title = "Judul wajib diisi";
+    if (!summary.trim()) errs.summary = "Ringkasan wajib diisi";
+    if (!atasanId && !actorIsAtasan) errs.atasan = "Atasan wajib dipilih";
+    if (!name.trim()) errs.name = "Nama pengusul wajib diisi";
+    if (!contact.trim()) errs.contact = "Kontak pengusul wajib diisi";
+
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      setGeneralError(null);
+      return;
+    }
+
+    setFieldErrors({});
+    setGeneralError(null);
+    setBusy(true);
+
+    try {
+      const payload: {
+        title: string;
+        summary: string;
+        atasanId?: string;
+        proposer: {
+          name: string;
+          contact: string;
+          organization?: string;
+          notes?: string;
+        };
+      } = {
+        title: title.trim(),
+        summary: summary.trim(),
+        proposer: {
+          name: name.trim(),
+          contact: contact.trim(),
+          organization: org.trim() || undefined,
+          notes: notes.trim() || undefined,
+        },
+      };
+
+      if (atasanId) {
+        payload.atasanId = atasanId;
+      }
+
+      const res = await api.createIdea(payload);
+
+      if (isOk(res)) {
+        router.push(`/bdpm/ide/${res.idea.id}`);
+      } else {
+        const err = res;
+        if (err.status === "invalid" && err.issues) {
+          const mapped: Record<string, string> = {};
+          for (const issue of err.issues) {
+            const p = issue?.path ?? "";
+            if (p.includes("title")) mapped.title = issue.message;
+            else if (p.includes("summary")) mapped.summary = issue.message;
+            else if (p.includes("atasan")) mapped.atasan = issue.message;
+            else if (p.includes("proposer.name") || p === "name") mapped.name = issue.message;
+            else if (p.includes("proposer.contact") || p === "contact") mapped.contact = issue.message;
+          }
+          if (Object.keys(mapped).length > 0) {
+            setFieldErrors(mapped);
+          } else {
+            setGeneralError(errorMessage(err));
+          }
+        } else {
+          setGeneralError(errorMessage(err));
+        }
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Terjadi kesalahan";
+      setGeneralError(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <BdpmPage title="Ide baru" back={{ href: "/bdpm", label: "Kembali ke dasbor" }}>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 ocard min-w-0">
+        <FormError message={generalError} />
+
+        <Field label="Judul ide" id="title" error={fieldErrors.title ?? null}>
+          <input
+            id="title"
+            type="text"
+            className="field-input"
+            maxLength={160}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="cth. Otomasi Laporan Keuangan Desa"
+          />
+        </Field>
+
+        <Field label="Ringkasan" id="summary" error={fieldErrors.summary ?? null}>
+          <textarea
+            id="summary"
+            className="field-input min-h-[100px]"
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+            placeholder="Jelaskan gagasan atau masalah yang ingin diselesaikan..."
+          />
+        </Field>
+
+        <Field
+          label="Atasan"
+          id="atasan"
+          error={fieldErrors.atasan ?? null}
+          hint={atasanError ? "Daftar atasan gagal dimuat." : undefined}
+        >
+          <select
+            id="atasan"
+            className="field-input"
+            value={atasanId}
+            onChange={(e) => setAtasanId(e.target.value)}
+            disabled={loadingAtasans || atasanError}
+          >
+            {loadingAtasans || atasanError ? (
+              <option value="">Memuat...</option>
+            ) : (
+              atasans.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.displayName}
+                </option>
+              ))
+            )}
+          </select>
+        </Field>
+
+        <div className="border-t border-border pt-4 flex flex-col gap-3 min-w-0">
+          <h2 className="text-sm font-bold">Pengusul</h2>
+
+          <Field label="Nama" id="proposer-name" error={fieldErrors.name ?? null}>
+            <input
+              id="proposer-name"
+              type="text"
+              className="field-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Nama lengkap pengusul"
+            />
+          </Field>
+
+          <Field label="Kontak (Email / WA)" id="proposer-contact" error={fieldErrors.contact ?? null}>
+            <input
+              id="proposer-contact"
+              type="text"
+              className="field-input"
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="0812... atau email@domain.com"
+            />
+          </Field>
+
+          <Field label="Organisasi (Opsional)" id="proposer-org">
+            <input
+              id="proposer-org"
+              type="text"
+              className="field-input"
+              value={org}
+              onChange={(e) => setOrg(e.target.value)}
+              placeholder="Instansi / Komunitas / UMKM"
+            />
+          </Field>
+
+          <Field label="Catatan (Opsional)" id="proposer-notes">
+            <textarea
+              id="proposer-notes"
+              className="field-input"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Catatan tambahan tentang pengusul..."
+            />
+          </Field>
+        </div>
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="btn-yellow btn-block mt-2 flex items-center justify-center gap-2"
+        >
+          {busy && <span className="spinner" />}
+          {busy ? "Menyimpan..." : "Simpan ide"}
+        </button>
+      </form>
+    </BdpmPage>
+  );
+}
