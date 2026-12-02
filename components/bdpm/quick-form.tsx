@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { isOk, type ApiResult } from "@/lib/bdpm/api";
-import { errorMessage } from "@/lib/bdpm/messages";
+import { errorMessage, issueMessage } from "@/lib/bdpm/messages";
 import { Field, FormError, SubmitButton } from "@/components/bdpm/common";
 
 export type FieldSpec = {
@@ -91,8 +91,8 @@ export function QuickForm({
         const mapped: Record<string, string> = {};
         const rest: string[] = [];
         for (const issue of res.issues) {
-          if (fields.some((field) => field.name === issue.path)) mapped[issue.path] = issue.message;
-          else rest.push(issue.message);
+          if (fields.some((field) => field.name === issue.path)) mapped[issue.path] = issueMessage(issue);
+          else rest.push(issueMessage(issue));
         }
         setErrors(mapped);
         setFormError(rest.length ? `Data belum valid: ${rest.join("; ")}` : null);

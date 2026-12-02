@@ -4,7 +4,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BdpmPage, Field, FormError } from "@/components/bdpm/common";
 import { getBdpmApi } from "@/lib/bdpm/source";
-import { errorMessage } from "@/lib/bdpm/messages";
+import { errorMessage, issueMessage, readErrorMessage } from "@/lib/bdpm/messages";
 import { isOk } from "@/lib/bdpm/api";
 import type { Member } from "@/lib/bdpm/types";
 
@@ -24,6 +24,7 @@ export function IntakeScreen() {
   const [atasans, setAtasans] = useState<Member[]>([]);
   const [loadingAtasans, setLoadingAtasans] = useState(true);
   const [atasanError, setAtasanError] = useState(false);
+  const [atasanErrorText, setAtasanErrorText] = useState<string | null>(null);
   const [actorIsAtasan, setActorIsAtasan] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -85,6 +86,7 @@ export function IntakeScreen() {
             setAtasanId(actorMember.userId);
             setLoadingAtasans(false);
           } else {
+            setAtasanErrorText(readErrorMessage(membersRes));
             setAtasanError(true);
             setLoadingAtasans(false);
           }
@@ -160,7 +162,7 @@ export function IntakeScreen() {
             const p = issue?.path ?? "";
             if (p.includes("title")) mapped.title = issue.message;
             else if (p.includes("summary")) mapped.summary = issue.message;
-            else if (p.includes("atasan")) mapped.atasan = issue.message;
+            else if (p.includes("atasan")) mapped.atasan = issueMessage(issue);
             else if (p.includes("proposer.name") || p === "name") mapped.name = issue.message;
             else if (p.includes("proposer.contact") || p === "contact") mapped.contact = issue.message;
           }
@@ -212,7 +214,7 @@ export function IntakeScreen() {
           label="Atasan"
           id="atasan"
           error={fieldErrors.atasan ?? null}
-          hint={atasanError ? "Daftar atasan gagal dimuat." : undefined}
+          hint={atasanError ? (atasanErrorText ?? "Daftar atasan gagal dimuat.") : undefined}
         >
           <select
             id="atasan"
