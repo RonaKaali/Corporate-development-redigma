@@ -6,12 +6,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/bdpm/brand-logo";
 import { DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon } from "@/components/bdpm/nav-icons";
 import { getBdpmAuth, type Session } from "@/lib/bdpm/auth";
+import { BDPM_NAV, SIGN_OUT_LABEL } from "@/lib/bdpm/nav";
 
-export const NAV_ITEMS = [
-  { href: "/bdpm", label: "Dasbor", icon: DashboardIcon },
-  { href: "/bdpm/pipeline", label: "Pipeline", icon: PipelineIcon },
-  { href: "/bdpm/ide/baru", label: "Ide baru", icon: PlusIcon },
-];
+const NAV_ICONS: Record<string, typeof DashboardIcon> = {
+  "/bdpm": DashboardIcon,
+  "/bdpm/pipeline": PipelineIcon,
+  "/bdpm/ide/baru": PlusIcon,
+};
+
+export const NAV_ITEMS = BDPM_NAV.map((item) => ({ ...item, icon: NAV_ICONS[item.href] }));
 
 export function BdpmShell({ session, children }: { session: Session; children: ReactNode }) {
   const pathname = usePathname();
@@ -73,10 +76,10 @@ export function BdpmShell({ session, children }: { session: Session; children: R
               type="button"
               onClick={handleSignOut}
               className="btn-yellow w-full flex items-center justify-center gap-2"
-              aria-label="Keluar"
+              aria-label={SIGN_OUT_LABEL}
             >
               <LogoutIcon className="w-5 h-5" />
-              <span className="hidden lg:inline">Keluar</span>
+              <span className="hidden lg:inline">{SIGN_OUT_LABEL}</span>
             </button>
           </div>
         </aside>
@@ -85,7 +88,7 @@ export function BdpmShell({ session, children }: { session: Session; children: R
           <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 md:hidden">
             <BrandLogo className="!justify-start" />
             <button type="button" onClick={handleSignOut} className="link text-sm font-medium">
-              Keluar
+              {SIGN_OUT_LABEL}
             </button>
           </header>
           
