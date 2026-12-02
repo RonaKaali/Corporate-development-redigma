@@ -160,11 +160,29 @@ delete from bdpm.members;
 delete from auth.users;
 SQL
 
-echo "=== check service_role grant policy ==="
-GRANT_VIOLATIONS=$(grep -iE 'grant[^;]*(insert|update|delete)[^;]*service_role' "$MIGRATION" || true)
-if [[ -n "$GRANT_VIOLATIONS" ]]; then
-  echo "Found forbidden service_role write grant in migration:" >&2
-  echo "$GRANT_VIOLATIONS" >&2
+echo "=== no service_role grants in the migration ==="
+if grep -inE 'grant[^;]*service_role' "$MIGRATION"; then
+  echo "bdpm grants nothing to service_role (session client only)" >&2
+  exit 1
+fi
+
+echo "=== migration is re-runnable (apply a second time) ==="
+psql_cmd -1 -f "$MIGRATION" >/tmp/redigma-bdpm-2.log 2>&1 || { tail -5 /tmp/redigma-bdpm-2.log >&2; echo "second apply failed" >&2; exit 1; }
+EDGES="$(psql_cmd -tAc "select count(*) from bdpm_private.stage_edges;")"
+CRITERIA="$(psql_cmd -tAc "select count(*) from bdpm.config_criteria;")"
+if [[ "$EDGES" -ne 19 ]] || [[ "$CRITERIA" -ne 4 ]]; then
+  echo "second apply changed seed rows: edges=$EDGES criteria=$CRITERIA" >&2
+  exit 1
+fi
+
+echo "=== grants fail loudly when a Supabase role is missing ==="
+if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -c "alter role anon rename to anon_missing_test" -f "$MIGRATION" >/tmp/redigma-bdpm-3.log 2>&1; then
+  echo "migration must fail when role anon is missing" >&2
+  exit 1
+fi
+if ! grep -q "required role anon is missing" /tmp/redigma-bdpm-3.log; then
+  tail -3 /tmp/redigma-bdpm-3.log >&2
+  echo "expected 'required role anon is missing'" >&2
   exit 1
 fi
 

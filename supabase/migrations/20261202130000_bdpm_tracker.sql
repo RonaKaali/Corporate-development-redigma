@@ -422,31 +422,37 @@ create index if not exists scope_changes_idea_id_idx on bdpm.scope_changes (idea
 create index if not exists escalations_idea_id_idx on bdpm.escalations (idea_id);
 create index if not exists rejection_notices_idea_id_idx on bdpm.rejection_notices (idea_id);
 
+drop trigger if exists ideas_updated_at_trg on bdpm.ideas;
 create trigger ideas_updated_at_trg
   before update on bdpm.ideas
   for each row
   execute function bdpm_private.set_updated_at();
 
+drop trigger if exists scqa_updated_at_trg on bdpm.scqa;
 create trigger scqa_updated_at_trg
   before update on bdpm.scqa
   for each row
   execute function bdpm_private.set_updated_at();
 
+drop trigger if exists program_docs_updated_at_trg on bdpm.program_docs;
 create trigger program_docs_updated_at_trg
   before update on bdpm.program_docs
   for each row
   execute function bdpm_private.set_updated_at();
 
+drop trigger if exists rag_states_updated_at_trg on bdpm.rag_states;
 create trigger rag_states_updated_at_trg
   before update on bdpm.rag_states
   for each row
   execute function bdpm_private.set_updated_at();
 
+drop trigger if exists closings_updated_at_trg on bdpm.closings;
 create trigger closings_updated_at_trg
   before update on bdpm.closings
   for each row
   execute function bdpm_private.set_updated_at();
 
+drop trigger if exists closings_guard_trg on bdpm.closings;
 create trigger closings_guard_trg
   before insert or update on bdpm.closings
   for each row
@@ -478,99 +484,180 @@ alter table bdpm.config_closing enable row level security;
 alter table bdpm.config_feedback enable row level security;
 alter table bdpm.config_kpi enable row level security;
 
+drop policy if exists members_select on bdpm.members;
 create policy members_select on bdpm.members for select to authenticated using (bdpm_private.can_read());
+drop policy if exists member_roles_select on bdpm.member_roles;
 create policy member_roles_select on bdpm.member_roles for select to authenticated using (bdpm_private.can_read());
 
+drop policy if exists proposers_select on bdpm.proposers;
 create policy proposers_select on bdpm.proposers for select to authenticated using (bdpm_private.can_read());
+drop policy if exists proposers_insert on bdpm.proposers;
 create policy proposers_insert on bdpm.proposers for insert to authenticated with check (bdpm_private.has_role('bd') and created_by = (select auth.uid()));
+drop policy if exists proposers_update on bdpm.proposers;
 create policy proposers_update on bdpm.proposers for update to authenticated using (bdpm_private.has_role('bd')) with check (bdpm_private.has_role('bd'));
 
+drop policy if exists ideas_select on bdpm.ideas;
 create policy ideas_select on bdpm.ideas for select to authenticated using (bdpm_private.can_read());
+drop policy if exists ideas_insert on bdpm.ideas;
 create policy ideas_insert on bdpm.ideas for insert to authenticated with check (bdpm_private.has_role('bd') and bd_id = (select auth.uid()) and current_stage = 'wawancara' and status = 'aktif');
+drop policy if exists ideas_update on bdpm.ideas;
 create policy ideas_update on bdpm.ideas for update to authenticated using (bdpm_private.is_assigned(id, 'bd') or bdpm_private.is_assigned(id, 'atasan')) with check ((bdpm_private.is_assigned(id, 'bd') or bdpm_private.is_assigned(id, 'atasan')) and status = 'aktif');
 
+drop policy if exists interviews_select on bdpm.interviews;
 create policy interviews_select on bdpm.interviews for select to authenticated using (bdpm_private.can_read());
+drop policy if exists interviews_insert on bdpm.interviews;
 create policy interviews_insert on bdpm.interviews for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'bd') and bdpm_private.idea_stage_in(idea_id, array['wawancara','saring']));
+drop policy if exists interviews_update on bdpm.interviews;
 create policy interviews_update on bdpm.interviews for update to authenticated using (bdpm_private.is_assigned(idea_id, 'bd') and bdpm_private.idea_stage_in(idea_id, array['wawancara','saring'])) with check (bdpm_private.is_assigned(idea_id, 'bd') and bdpm_private.idea_stage_in(idea_id, array['wawancara','saring']));
 
+drop policy if exists scqa_select on bdpm.scqa;
 create policy scqa_select on bdpm.scqa for select to authenticated using (bdpm_private.can_read());
+drop policy if exists scqa_insert on bdpm.scqa;
 create policy scqa_insert on bdpm.scqa for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'bd') and bdpm_private.idea_stage_in(idea_id, array['validasi_scqa','keputusan']) and updated_by = (select auth.uid()));
+drop policy if exists scqa_update on bdpm.scqa;
 create policy scqa_update on bdpm.scqa for update to authenticated using (bdpm_private.is_assigned(idea_id, 'bd') and bdpm_private.idea_stage_in(idea_id, array['validasi_scqa','keputusan'])) with check (bdpm_private.is_assigned(idea_id, 'bd') and bdpm_private.idea_stage_in(idea_id, array['validasi_scqa','keputusan']) and updated_by = (select auth.uid()));
 
+drop policy if exists program_docs_select on bdpm.program_docs;
 create policy program_docs_select on bdpm.program_docs for select to authenticated using (bdpm_private.can_read());
+drop policy if exists program_docs_insert on bdpm.program_docs;
 create policy program_docs_insert on bdpm.program_docs for insert to authenticated with check ((bdpm_private.is_assigned(idea_id, 'bd') or bdpm_private.is_assigned(idea_id, 'pm')) and bdpm_private.idea_stage_in(idea_id, array['validasi_scqa','keputusan','dokumen_kejelasan']) and updated_by = (select auth.uid()));
+drop policy if exists program_docs_update on bdpm.program_docs;
 create policy program_docs_update on bdpm.program_docs for update to authenticated using ((bdpm_private.is_assigned(idea_id, 'bd') or bdpm_private.is_assigned(idea_id, 'pm')) and bdpm_private.idea_stage_in(idea_id, array['validasi_scqa','keputusan','dokumen_kejelasan'])) with check ((bdpm_private.is_assigned(idea_id, 'bd') or bdpm_private.is_assigned(idea_id, 'pm')) and bdpm_private.idea_stage_in(idea_id, array['validasi_scqa','keputusan','dokumen_kejelasan']) and updated_by = (select auth.uid()));
 
+drop policy if exists sprints_select on bdpm.sprints;
 create policy sprints_select on bdpm.sprints for select to authenticated using (bdpm_private.can_read());
+drop policy if exists sprints_insert on bdpm.sprints;
 create policy sprints_insert on bdpm.sprints for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists sprints_update on bdpm.sprints;
 create policy sprints_update on bdpm.sprints for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists sprints_delete on bdpm.sprints;
 create policy sprints_delete on bdpm.sprints for delete to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
 
+drop policy if exists backlog_items_select on bdpm.backlog_items;
 create policy backlog_items_select on bdpm.backlog_items for select to authenticated using (bdpm_private.can_read());
+drop policy if exists backlog_items_insert on bdpm.backlog_items;
 create policy backlog_items_insert on bdpm.backlog_items for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists backlog_items_update on bdpm.backlog_items;
 create policy backlog_items_update on bdpm.backlog_items for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists backlog_items_delete on bdpm.backlog_items;
 create policy backlog_items_delete on bdpm.backlog_items for delete to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
 
+drop policy if exists tasks_select on bdpm.tasks;
 create policy tasks_select on bdpm.tasks for select to authenticated using (bdpm_private.can_read());
+drop policy if exists tasks_insert on bdpm.tasks;
 create policy tasks_insert on bdpm.tasks for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists tasks_update on bdpm.tasks;
 create policy tasks_update on bdpm.tasks for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists tasks_delete on bdpm.tasks;
 create policy tasks_delete on bdpm.tasks for delete to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
 
+drop policy if exists risks_select on bdpm.risks;
 create policy risks_select on bdpm.risks for select to authenticated using (bdpm_private.can_read());
+drop policy if exists risks_insert on bdpm.risks;
 create policy risks_insert on bdpm.risks for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists risks_update on bdpm.risks;
 create policy risks_update on bdpm.risks for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists risks_delete on bdpm.risks;
 create policy risks_delete on bdpm.risks for delete to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
 
+drop policy if exists cost_entries_select on bdpm.cost_entries;
 create policy cost_entries_select on bdpm.cost_entries for select to authenticated using (bdpm_private.can_read());
+drop policy if exists cost_entries_insert on bdpm.cost_entries;
 create policy cost_entries_insert on bdpm.cost_entries for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists cost_entries_update on bdpm.cost_entries;
 create policy cost_entries_update on bdpm.cost_entries for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
+drop policy if exists cost_entries_delete on bdpm.cost_entries;
 create policy cost_entries_delete on bdpm.cost_entries for delete to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
 
+drop policy if exists weekly_reports_select on bdpm.weekly_reports;
 create policy weekly_reports_select on bdpm.weekly_reports for select to authenticated using (bdpm_private.can_read());
+drop policy if exists weekly_reports_insert on bdpm.weekly_reports;
 create policy weekly_reports_insert on bdpm.weekly_reports for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and author_id = (select auth.uid()));
+drop policy if exists weekly_reports_update on bdpm.weekly_reports;
 create policy weekly_reports_update on bdpm.weekly_reports for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and author_id = (select auth.uid()));
 
+drop policy if exists rag_states_select on bdpm.rag_states;
 create policy rag_states_select on bdpm.rag_states for select to authenticated using (bdpm_private.can_read());
+drop policy if exists rag_states_insert on bdpm.rag_states;
 create policy rag_states_insert on bdpm.rag_states for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and updated_by = (select auth.uid()));
+drop policy if exists rag_states_update on bdpm.rag_states;
 create policy rag_states_update on bdpm.rag_states for update to authenticated using (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and updated_by = (select auth.uid()));
 
+drop policy if exists scope_changes_select on bdpm.scope_changes;
 create policy scope_changes_select on bdpm.scope_changes for select to authenticated using (bdpm_private.can_read());
-create policy scope_changes_insert on bdpm.scope_changes for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and proposed_by = (select auth.uid()) and status = 'diajukan');
-create policy scope_changes_update on bdpm.scope_changes for update to authenticated using (bdpm_private.is_assigned(idea_id, 'atasan')) with check (bdpm_private.is_assigned(idea_id, 'atasan') and decided_by = (select auth.uid()));
+drop policy if exists scope_changes_insert on bdpm.scope_changes;
+create policy scope_changes_insert on bdpm.scope_changes for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and proposed_by = (select auth.uid()) and status = 'diajukan' and status = 'diajukan' and decided_by is null and decided_at is null);
+drop policy if exists scope_changes_update on bdpm.scope_changes;
+create policy scope_changes_update on bdpm.scope_changes for update to authenticated using (status = 'diajukan' and bdpm_private.is_assigned(idea_id, 'atasan') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (bdpm_private.is_assigned(idea_id, 'atasan') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and decided_by = (select auth.uid()));
 
+drop policy if exists escalations_select on bdpm.escalations;
 create policy escalations_select on bdpm.escalations for select to authenticated using (bdpm_private.can_read());
-create policy escalations_insert on bdpm.escalations for insert to authenticated with check (bdpm_private.is_assigned(idea_id, 'pm') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']) and requested_by = (select auth.uid()) and status = 'terbuka');
-create policy escalations_update on bdpm.escalations for update to authenticated using (assignee_id = (select auth.uid()) and bdpm_private.has_role('atasan')) with check (assignee_id = (select auth.uid()) and bdpm_private.has_role('atasan'));
+-- Escalations are created only by bdpm.apply_transition (decision escalate), so the stage_transitions audit row is never skipped.
+drop policy if exists escalations_insert on bdpm.escalations;
+drop policy if exists escalations_update on bdpm.escalations;
+create policy escalations_update on bdpm.escalations for update to authenticated using (status = 'terbuka' and assignee_id = (select auth.uid()) and bdpm_private.has_role('atasan') and bdpm_private.is_assigned(idea_id, 'atasan') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan'])) with check (assignee_id = (select auth.uid()) and bdpm_private.has_role('atasan') and bdpm_private.is_assigned(idea_id, 'atasan') and bdpm_private.idea_stage_in(idea_id, array['perencanaan','pelaksanaan','pemantauan','penutupan']));
 
+drop policy if exists closings_select on bdpm.closings;
 create policy closings_select on bdpm.closings for select to authenticated using (bdpm_private.can_read());
+drop policy if exists closings_insert on bdpm.closings;
 create policy closings_insert on bdpm.closings for insert to authenticated with check ((bdpm_private.is_assigned(idea_id, 'pm') or bdpm_private.is_assigned(idea_id, 'atasan')) and bdpm_private.idea_stage_in(idea_id, array['penutupan']));
+drop policy if exists closings_update on bdpm.closings;
 create policy closings_update on bdpm.closings for update to authenticated using ((bdpm_private.is_assigned(idea_id, 'pm') or bdpm_private.is_assigned(idea_id, 'atasan')) and bdpm_private.idea_stage_in(idea_id, array['penutupan'])) with check ((bdpm_private.is_assigned(idea_id, 'pm') or bdpm_private.is_assigned(idea_id, 'atasan')) and bdpm_private.idea_stage_in(idea_id, array['penutupan']));
 
+drop policy if exists stage_transitions_select on bdpm.stage_transitions;
 create policy stage_transitions_select on bdpm.stage_transitions for select to authenticated using (bdpm_private.can_read());
+drop policy if exists rejection_notices_select on bdpm.rejection_notices;
 create policy rejection_notices_select on bdpm.rejection_notices for select to authenticated using (bdpm_private.can_read());
 
+drop policy if exists config_criteria_select on bdpm.config_criteria;
 create policy config_criteria_select on bdpm.config_criteria for select to authenticated using (bdpm_private.can_read());
+drop policy if exists config_rag_select on bdpm.config_rag;
 create policy config_rag_select on bdpm.config_rag for select to authenticated using (bdpm_private.can_read());
+drop policy if exists config_approval_select on bdpm.config_approval;
 create policy config_approval_select on bdpm.config_approval for select to authenticated using (bdpm_private.can_read());
+drop policy if exists config_closing_select on bdpm.config_closing;
 create policy config_closing_select on bdpm.config_closing for select to authenticated using (bdpm_private.can_read());
+drop policy if exists config_feedback_select on bdpm.config_feedback;
 create policy config_feedback_select on bdpm.config_feedback for select to authenticated using (bdpm_private.can_read());
+drop policy if exists config_kpi_select on bdpm.config_kpi;
 create policy config_kpi_select on bdpm.config_kpi for select to authenticated using (bdpm_private.can_read());
 
+-- Grants. Fail loudly if a Supabase API role is missing (no silent skip).
+-- anon and service_role get nothing in bdpm / bdpm_private: the app uses the session client only.
 do $$
 begin
-  if to_regrole('anon') is null or to_regrole('authenticated') is null or to_regrole('service_role') is null then
-    raise notice 'bdpm grants: required database roles absent, grants skipped';
-    return;
+  if to_regrole('anon') is null then
+    raise exception 'required role anon is missing';
+  end if;
+  if to_regrole('authenticated') is null then
+    raise exception 'required role authenticated is missing';
+  end if;
+
+  revoke all on schema bdpm, bdpm_private from anon;
+  revoke all on all tables in schema bdpm from anon;
+  revoke all on all sequences in schema bdpm from anon;
+  revoke all on all functions in schema bdpm from anon;
+  revoke all on all tables in schema bdpm_private from anon;
+  revoke all on all functions in schema bdpm_private from anon;
+  if to_regrole('service_role') is not null then
+    revoke all on schema bdpm, bdpm_private from service_role;
+    revoke all on all tables in schema bdpm from service_role;
+    revoke all on all sequences in schema bdpm from service_role;
+    revoke all on all functions in schema bdpm from service_role;
+    revoke all on all tables in schema bdpm_private from service_role;
+    revoke all on all functions in schema bdpm_private from service_role;
   end if;
 
   grant usage on schema bdpm, bdpm_private to authenticated;
   grant select on all tables in schema bdpm to authenticated;
-  grant insert, update on bdpm.proposers, bdpm.ideas, bdpm.interviews, bdpm.scqa, bdpm.program_docs, bdpm.weekly_reports, bdpm.rag_states, bdpm.scope_changes, bdpm.escalations, bdpm.closings to authenticated;
+  grant insert, update on bdpm.proposers, bdpm.ideas, bdpm.interviews, bdpm.scqa, bdpm.program_docs, bdpm.weekly_reports, bdpm.rag_states, bdpm.closings to authenticated;
   grant insert, update, delete on bdpm.sprints, bdpm.backlog_items, bdpm.tasks, bdpm.risks, bdpm.cost_entries to authenticated;
+  -- scope_changes / escalations: column grants only, so idea_id and the proposal text can never be rewritten.
+  revoke insert, update on bdpm.scope_changes, bdpm.escalations from authenticated;
+  grant insert (idea_id, proposal, reason, schedule_impact_days, cost_impact_rp, proposed_by, status) on bdpm.scope_changes to authenticated;
+  grant update (status, decided_by, decision_note, decided_at) on bdpm.scope_changes to authenticated;
+  grant update (status, decision, decided_at) on bdpm.escalations to authenticated;
   grant execute on function bdpm_private.is_member, bdpm_private.has_role, bdpm_private.can_read, bdpm_private.is_assigned, bdpm_private.idea_stage_in to authenticated;
-
-  grant usage on schema bdpm to service_role;
-  grant select on all tables in schema bdpm to service_role;
 end $$;
 
 insert into bdpm.config_criteria (key, value, version) values
@@ -908,6 +995,52 @@ create trigger ideas_stage_guard_trg
 before update on bdpm.ideas
 for each row
 execute function bdpm_private.guard_idea_stage();
+
+-- ideas.pm_id must hold role pm and ideas.atasan_id role atasan, also for direct REST writes (BD400 -> 400 with path).
+create or replace function bdpm_private.guard_idea_people()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+begin
+  if new.pm_id is not null
+     and (tg_op = 'INSERT' or new.pm_id is distinct from old.pm_id)
+     and not exists (
+       select 1
+         from bdpm.member_roles mr
+        where mr.user_id = new.pm_id
+          and mr.role = 'pm'
+     ) then
+    raise exception using
+      errcode = 'BD400',
+      message = 'pm must hold role pm',
+      detail = 'pmId';
+  end if;
+
+  if new.atasan_id is not null
+     and (tg_op = 'INSERT' or new.atasan_id is distinct from old.atasan_id)
+     and not exists (
+       select 1
+         from bdpm.member_roles mr
+        where mr.user_id = new.atasan_id
+          and mr.role = 'atasan'
+     ) then
+    raise exception using
+      errcode = 'BD400',
+      message = 'atasan must hold role atasan',
+      detail = 'atasanId';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists ideas_people_guard_trg on bdpm.ideas;
+create trigger ideas_people_guard_trg
+before insert or update of pm_id, atasan_id on bdpm.ideas
+for each row
+execute function bdpm_private.guard_idea_people();
 
 create or replace function bdpm_private.deny_append_only()
 returns trigger
