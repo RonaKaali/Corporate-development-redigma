@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Test the BD/PM tracker migration and RLS/config rules.
+# Local Postgres only. Never touches the live Supabase project.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+MIGRATION="supabase/migrations/20261202130000_bdpm_tracker.sql"
+TESTS="supabase/tests/bdpm_tracker.sql"
+
+if [[ -z "${DATABASE_URL:-}" ]]; then
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+do $roles$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'ubuntu') then
+    create role ubuntu login superuser;
+  end if;
+end
+$roles$;
+SQL
+  if ! sudo -u postgres psql -d postgres -tAc "select 1 from pg_database where datname = 'redigma_bdpm'" | grep -q 1; then
+    sudo -u postgres createdb -O ubuntu redigma_bdpm
+  fi
+  export DATABASE_URL="postgresql:///redigma_bdpm?host=/var/run/postgresql"
+fi
+
+echo "DATABASE_URL host only (credentials not printed)"
+psql --version
+echo "migration: ${MIGRATION}"
+
+psql_cmd() {
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 "$@"
+}
+
+echo "=== prepare auth stub and API roles ==="
+psql_cmd -v ON_ERROR_STOP=1 <<'SQL'
+create schema if not exists auth;
+create table if not exists auth.users (
+  id uuid primary key,
+  email text
+);
+
+create or replace function auth.uid() returns uuid
+language plpgsql
+stable
+as $$
+declare
+  claim text;
+begin
+  claim := current_setting('request.jwt.claim.sub', true);
+  if claim is null or claim = '' then
+    return null;
+  end if;
+  return claim::uuid;
+end;
+$$;
+
+do $roles$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then
+    create role anon nologin;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
+    create role authenticated nologin;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then
+    create role service_role nologin bypassrls;
+  else
+    alter role service_role bypassrls;
+  end if;
+end
+$roles$;
+
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+
+drop schema if exists bdpm cascade;
+drop schema if exists bdpm_private cascade;
+truncate table auth.users;
+SQL
+
+echo "=== check no ops schema dependency ==="
+if grep -nE '\bops(_private)?\.' "$MIGRATION" "$TESTS"; then
+  echo "bdpm must not depend on ops.* (standalone app, members only)" >&2
+  exit 1
+fi
+
+echo "=== apply bdpm migration ==="
+psql_cmd -1 -f "$MIGRATION" >/tmp/redigma-bdpm-1.log 2>&1
+echo "bdpm applied ($(wc -l < /tmp/redigma-bdpm-1.log) log lines)"
+
+if ! grep -q "Riski account not found" /tmp/redigma-bdpm-1.log; then
+  echo "Expected 'Riski account not found' notice in migration log" >&2
+  exit 1
+fi
+
+MEMBER_COUNT="$(psql_cmd -tAc "select count(*) from bdpm.members;")"
+if [[ "$MEMBER_COUNT" -ne 0 ]]; then
+  echo "Expected 0 members initially before seed, got $MEMBER_COUNT" >&2
+  exit 1
+fi
+
+echo "=== extract member seed block and run twice ==="
+python3 - "$MIGRATION" <<'PY'
+from pathlib import Path
+import sys
+text = Path(sys.argv[1]).read_text()
+marker = "-- bdpm member seed (TODO_RISKI_EMAIL)"
+start = text.index("do $$", text.index(marker))
+end = text.index("end $$;", start) + len("end $$;")
+Path("/tmp/redigma-bdpm-seed.sql").write_text(text[start:end] + "\n")
+PY
+
+psql_cmd -v ON_ERROR_STOP=1 <<'SQL'
+insert into auth.users (id, email) values ('99999999-9999-9999-9999-999999999999', 'todo_riski_email') on conflict (id) do nothing;
+SQL
+
+psql_cmd -1 -f /tmp/redigma-bdpm-seed.sql
+psql_cmd -1 -f /tmp/redigma-bdpm-seed.sql
+
+SEED_MEMBERS="$(psql_cmd -tAc "select count(*) from bdpm.members;")"
+SEED_ROLES="$(psql_cmd -tAc "select count(*) from bdpm.member_roles;")"
+if [[ "$SEED_MEMBERS" -ne 1 ]] || [[ "$SEED_ROLES" -ne 3 ]]; then
+  echo "Seed verification failed: members=$SEED_MEMBERS (expected 1), roles=$SEED_ROLES (expected 3)" >&2
+  exit 1
+fi
+
+echo "=== clean seed for clean test run ==="
+psql_cmd -v ON_ERROR_STOP=1 <<'SQL'
+delete from bdpm.member_roles;
+delete from bdpm.members;
+delete from auth.users;
+SQL
+
+echo "=== check service_role grant policy ==="
+GRANT_VIOLATIONS=$(grep -iE 'grant[^;]*(insert|update|delete)[^;]*service_role' "$MIGRATION" || true)
+if [[ -n "$GRANT_VIOLATIONS" ]]; then
+  echo "Found forbidden service_role write grant in migration:" >&2
+  echo "$GRANT_VIOLATIONS" >&2
+  exit 1
+fi
+
+echo "=== run behavior tests ==="
+psql_cmd -1 -f "$TESTS"
+
+echo "bdpm tracker tests passed"

@@ -1,2 +1,42 @@
-# redigma-bdpm-tracker
-REDIGMA internal BD/PM tracker (Riski). Job redigma-bdpm-tracker-rev1
+# REDIGMA BD/PM Tracker
+
+Standalone Next.js app (App Router, Tailwind, pnpm) for the REDIGMA BD/PM idea pipeline.
+
+- Supabase project `jccxekakcysnuwfybdle` (shared with Super App v2), schema `bdpm` only.
+- Auth: existing Supabase auth (email + password). The login page belongs to Frontend.
+- Access: members of `bdpm.members` only. No dependency on any other schema (`ops.*` etc.).
+- Server code uses the cookie session client (publishable key + RLS). Never the service_role key.
+
+## Layout
+
+| Path | Owner | What |
+| --- | --- | --- |
+| `supabase/migrations/` | Backend | `bdpm` schema, RLS, RPCs (`apply_transition`, `create_idea`), `monthly_cost` view |
+| `supabase/tests/`, `scripts/test-bdpm.sh` | Backend | SQL tests on a scratch Postgres |
+| `lib/bdpm/` | Backend | stage machine, types, validators, repository |
+| `app/api/bdpm/` | Backend | route handlers (see `api-contract.md`) |
+| `lib/supabase/`, `lib/auth/`, `proxy.ts` | Backend | session client, API session guard, page auth guard |
+| `app/` pages, components | Frontend | UI, `/login` |
+
+## Develop
+
+```bash
+cp .env.example .env.local   # fill NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+pnpm install
+pnpm dev
+```
+
+## Checks (same as CI)
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres pnpm test:sql   # scratch DB only
+pnpm build
+```
+
+## Rules
+
+- Do not run `supabase db push` or `supabase config push` from this repo. Migrations are applied by DevOps / IT Leader.
+- Never commit secrets. `lib/supabase/env.ts` refuses `service_role` and `sb_secret_` keys.
