@@ -38,5 +38,7 @@ pnpm build
 
 ## Rules
 
-- Do not run `supabase db push` or `supabase config push` from this repo. Migrations are applied by DevOps / IT Leader.
+- Migrations are applied as SQL by DevOps after approval (e.g. `psql -v ON_ERROR_STOP=1 -1 -f supabase/migrations/<file>.sql` on a preview/branch DB first, then live). Never `supabase db push` or `supabase config push` from this repo: the Supabase project is shared with Super App v2.
+- Members are seeded after the migration with `supabase/ops/seed-member.sql` (`psql -v email=... -v name=... [-v roles=bd,pm,atasan]`). Then expose schema `bdpm` in the Dashboard (Data API settings) without removing existing schemas.
+- `scripts/test-bdpm.sh` refuses any non-local `DATABASE_URL` (it drops `bdpm` and wipes the auth stub).
 - Never commit secrets. `lib/supabase/env.ts` refuses `service_role` and `sb_secret_` keys.

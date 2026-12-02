@@ -95,6 +95,12 @@ drop schema if exists bdpm_private cascade;
 truncate table auth.users;
 SQL
 
+echo "=== supabase/config.toml must not carry live project API settings ==="
+if grep -nE '^\s*(project_id|\[api\])' supabase/config.toml; then
+  echo "config.toml must not set project_id or [api] (a config push would overwrite the shared project)" >&2
+  exit 1
+fi
+
 echo "=== check no ops schema dependency ==="
 if grep -nE '\bops(_private)?\.' "$MIGRATION" "$TESTS"; then
   echo "bdpm must not depend on ops.* (standalone app, members only)" >&2
