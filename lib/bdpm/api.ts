@@ -30,6 +30,7 @@ export interface BdpmApi {
   addCostEntry(id: string, input: T.CostEntryInput): Promise<ApiResult<{ costEntry: T.CostEntry }>>;
   setRagOverride(id: string, input: T.RagOverrideInput): Promise<ApiResult<{ rag: T.RagView }>>;
   escalations(id: string): Promise<ApiResult<{ escalations: T.Escalation[] }>>;
+  createEscalation(id: string, input: T.EscalationInput): Promise<ApiResult<{ escalation: T.Escalation }>>;
   decideEscalation(id: string, escId: string, input: T.EscalationDecisionInput): Promise<ApiResult<{ escalation: T.Escalation }>>;
   closing(id: string): Promise<ApiResult<{ closing: T.Closing }>>;
   saveClosing(id: string, input: T.ClosingInput): Promise<ApiResult<{ closing: T.Closing }>>;
@@ -118,6 +119,7 @@ export function createHttpApi(fetchImpl: typeof fetch = fetch, base = "/api/bdpm
     addCostEntry: (ideaId, input) => request("POST", `/ideas/${id(ideaId)}/cost-entries`, input),
     setRagOverride: (ideaId, input) => request("PUT", `/ideas/${id(ideaId)}/rag-override`, input),
     escalations: (ideaId) => request("GET", `/ideas/${id(ideaId)}/escalations`),
+    createEscalation: (ideaId, input) => request("POST", `/ideas/${id(ideaId)}/escalations`, input),
     decideEscalation: (ideaId, escId, input) =>
       request("POST", `/ideas/${id(ideaId)}/escalations/${id(escId)}/decision`, input),
     closing: (ideaId) => request("GET", `/ideas/${id(ideaId)}/closing`),
