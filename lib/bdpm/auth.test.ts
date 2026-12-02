@@ -6,10 +6,10 @@ import {
   sessionFromUser,
   signInMessage,
   createSupabaseAuth,
-  createMockAuth,
   safeNext,
   SupabaseAuthLike
 } from "./auth";
+import { createMockAuth } from "./testing/mock-auth";
 
 describe("auth utils", () => {
   it("sessionFromUser formats correctly", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isOk } from "./api";
-import { createMockApi } from "./mock-api";
+import { createMockApi } from "./testing/mock-api";
 import type { Actor, Stage, TransitionInput } from "./types";
 
 const create = async (api = createMockApi()) => {

@@ -1,8 +1,9 @@
-import type { ApiResult, BdpmApi } from "./api";
-import type * as T from "./types";
-import { STAGES } from "./types";
-import { todayWib } from "./messages";
-import { rollupByMonth } from "./rollup";
+/** Test-only fixture and in-memory adapter. Do not import from app runtime (app/, components/, source.ts, auth.ts). */
+import type { ApiResult, BdpmApi } from "../api";
+import type * as T from "../types";
+import { STAGES } from "../types";
+import { todayWib } from "../messages";
+import { rollupByMonth } from "../rollup";
 
 const KEY = "bdpm-mock-v1";
 
@@ -281,7 +282,7 @@ export function createMockApi(opts: {
     if (terminal(idea)) return [];
     return edges
       .filter((edge) => edge.from === idea.currentStage && assigned(idea, edge.role))
-      .map(({ from: _from, ...action }) => action);
+      .map(({ decision, toStage, role, needsReason, criteriaKey }) => ({ decision, toStage, role, needsReason, criteriaKey }));
   }
 
   function detail(idea: StoredIdea): T.IdeaDetail {
