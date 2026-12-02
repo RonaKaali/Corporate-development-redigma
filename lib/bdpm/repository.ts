@@ -17,7 +17,6 @@ import type {
   CreateIdeaInput,
   Escalation,
   EscalationDecisionInput,
-  EscalationInput,
   IdeaDetail,
   IdeaStatus,
   IdeaSummary,
@@ -214,8 +213,9 @@ export async function getConfig(db: BdpmDb): Promise<BdpmConfig> {
 
 export async function listProposers(db: BdpmDb, q: string): Promise<Proposer[]> {
   let query = db.from("proposers").select(columns(PROPOSER));
-  const term = q.trim().replace(/[\\%_,()]/g, " ").trim();
-  if (term) query = query.ilike("name", `%${term}%`);
+  const term = q.trim();
+  // Escape LIKE wildcards (backslash first) so "50%" or "a_b" match literally.
+  if (term) query = query.ilike("name", `%${term.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`);
   const found = await rows(query.order("name", { ascending: true }).limit(50));
   return found.map((row) => pick<Proposer>(row, PROPOSER));
 }
@@ -594,16 +594,6 @@ export async function decideScopeChange(
 export async function listEscalations(db: BdpmDb, ideaId: string): Promise<Escalation[]> {
   const found = await rows(db.from("escalations").select(columns(ESCALATION)).eq("idea_id", ideaId).order("created_at", { ascending: false }));
   return found.map((row) => pick<Escalation>(row, ESCALATION));
-}
-
-export async function createEscalation(
-  db: BdpmDb,
-  idea: StageContext,
-  actor: Actor,
-  input: EscalationInput,
-): Promise<Escalation> {
-  const row = toDbRow({ ...input, ideaId: idea.id, requestedBy: actor.userId, assigneeId: idea.atasanId, status: "terbuka" });
-  return pick<Escalation>(await oneRow(db.from("escalations").insert(row).select(columns(ESCALATION)).maybeSingle()), ESCALATION);
 }
 
 export async function decideEscalation(

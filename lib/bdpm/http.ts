@@ -106,7 +106,6 @@ export function toResponse(error: unknown): Response {
   if (error instanceof BdpmHttpError) return fail(error.httpStatus, error.body);
   if (error instanceof BdpmInputError) return fail(400, { status: "invalid", issues: error.issues });
   if (error instanceof ApiAuthError) return fail(401, { status: "unauthorized" });
-  if (error instanceof Error && error.name === "OpsUnavailableError") return fail(503, { status: "unavailable" });
   if (error instanceof BdpmDbError) {
     const mapped = dbErrorToHttp(error);
     if (mapped.httpStatus === 500) console.error("bdpm db error", error.code);
