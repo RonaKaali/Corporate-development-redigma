@@ -139,3 +139,375 @@ export type TransitionError = {
   allowed?: AllowedAction[];
   missing?: string[];
 };
+
+export type RiskStatus = "terbuka" | "baru" | "tertutup";
+
+export type RiskImpact = "rendah" | "sedang" | "tinggi";
+
+export type RagColor = "hijau" | "kuning" | "merah";
+
+export type CostKind = "rencana" | "realisasi";
+
+export type TaskStatus = "belum" | "jalan" | "selesai";
+
+export type BacklogStatus = "backlog" | "sprint" | "selesai";
+
+export type ApprovalStatus = "diajukan" | "disetujui" | "ditolak";
+
+export type EscalationStatus = "terbuka" | "diputus";
+
+export type RejectionChannel = "dicatat";
+
+export interface Member {
+  userId: string;
+  email: string;
+  displayName: string;
+  roles: Role[];
+}
+
+export interface Proposer {
+  id: string;
+  name: string;
+  contact: string;
+  organization: string | null;
+  notes: string | null;
+}
+
+export interface IdeaSummary {
+  id: string;
+  title: string;
+  proposerName: string;
+  currentStage: Stage;
+  status: IdeaStatus;
+  bdId: string;
+  pmId: string | null;
+  atasanId: string;
+  rag: RagColor | null;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface IdeaDetail extends IdeaSummary {
+  summary: string;
+  proposer: Proposer;
+  interviews: Interview[];
+  scqa: Scqa | null;
+  programDoc: ProgramDoc | null;
+  latestTransition: StageTransition | null;
+  allowedActions: AllowedAction[];
+  ragView: RagView | null;
+  rejectionNotice: RejectionNotice | null;
+}
+
+export interface Interview {
+  id: string;
+  heldOn: string;
+  interviewerId: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface Scqa {
+  situation: string;
+  complication: string;
+  question: string;
+  answer: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface ProgramDoc {
+  problem: string | null;
+  goal: string | null;
+  targetMetrics: string | null;
+  scopeIn: string | null;
+  scopeOut: string | null;
+  costEstimateRp: number | null;
+  benefitEstimate: string | null;
+  bigPlanFlow: string | null;
+  bigPlanMilestones: string | null;
+  bigPlanBudgetRp: number | null;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface StageTransition {
+  id: string;
+  ideaId: string;
+  fromStage: Stage;
+  toStage: Stage;
+  decision: Decision;
+  deciderId: string;
+  deciderRole: Role;
+  reason: string | null;
+  criteriaSnapshot: CriteriaSnapshot;
+  createdAt: string;
+}
+
+export interface Sprint {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  goal: string;
+}
+
+export interface BacklogItem {
+  id: string;
+  title: string;
+  description: string | null;
+  sprintId: string | null;
+  position: number;
+  status: BacklogStatus;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  backlogItemId: string | null;
+  picUserId: string | null;
+  dueOn: string | null;
+  status: TaskStatus;
+}
+
+export interface Risk {
+  id: string;
+  description: string;
+  impact: RiskImpact;
+  mitigation: string;
+  status: RiskStatus;
+}
+
+export interface WeeklyReport {
+  id: string;
+  weekStart: string;
+  done: string;
+  next: string;
+  blockers: string;
+  demoable: string;
+}
+
+export interface CostEntry {
+  id: string;
+  kind: CostKind;
+  amountRp: number;
+  period: string;
+  note: string | null;
+}
+
+export interface ScopeChange {
+  id: string;
+  proposal: string;
+  reason: string;
+  scheduleImpactDays: number;
+  costImpactRp: number;
+  status: ApprovalStatus;
+  decisionNote: string | null;
+}
+
+export interface Escalation {
+  id: string;
+  ideaId: string;
+  question: string;
+  requestedBy: string;
+  assigneeId: string;
+  status: EscalationStatus;
+  decision: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface RagView {
+  computed: RagColor;
+  override: RagColor | null;
+  overrideReason: string | null;
+  effective: RagColor;
+  lateDays: number;
+  costPct: number | null;
+  reasons: string[];
+}
+
+export interface Closing {
+  handoverNotes: string | null;
+  finalTestResult: string | null;
+  targetVsActual: string | null;
+  lessons: string | null;
+  mentoringPlan: string | null;
+  mentoringPicId: string | null;
+  preparedBy: string | null;
+  signedOffBy: string | null;
+  signedOffAt: string | null;
+}
+
+export interface RejectionNotice {
+  id: string;
+  ideaId: string;
+  recipientName: string;
+  recipientContact: string;
+  body: string;
+  channel: RejectionChannel;
+  createdAt: string;
+}
+
+export interface MonthlyCost {
+  month: string;
+  plannedRp: number;
+  actualRp: number;
+}
+
+export interface DashboardResponse {
+  byStage: Record<Stage, number>;
+  byStatus: Record<IdeaStatus, number>;
+  byRag: Record<RagColor, number>;
+  monthlyCost: MonthlyCost[];
+  ideas: IdeaSummary[];
+}
+
+export interface BoardResponse {
+  sprints: Sprint[];
+  backlog: BacklogItem[];
+  tasks: Task[];
+  risks: Risk[];
+}
+
+export interface MonitoringResponse {
+  plannedRp: number;
+  actualRp: number;
+  costPct: number | null;
+  lateDays: number;
+  rag: RagView;
+  costEntries: CostEntry[];
+  weeklyReports: WeeklyReport[];
+}
+
+export type ApiOk<T> = { status: "ok" } & T;
+
+export type ApiError =
+  | { status: "unauthorized" }
+  | { status: "forbidden"; reason?: string }
+  | { status: "invalid"; issues: { path: string; message: string }[] }
+  | { status: "not_found" }
+  | { status: "conflict"; currentStage?: Stage }
+  | { status: "illegal_transition"; allowed: AllowedAction[] }
+  | { status: "criteria_unmet"; missing: string[] }
+  | { status: "unavailable" }
+  | { status: "error" };
+
+export interface CreateIdeaInput {
+  title: string;
+  summary: string;
+  proposer: { id: string } | { name: string; contact: string; organization?: string; notes?: string };
+  atasanId?: string;
+}
+
+export interface UpdateIdeaInput {
+  title?: string;
+  summary?: string;
+  pmId?: string | null;
+  atasanId?: string;
+}
+
+export interface InterviewInput {
+  heldOn: string;
+  notes: string;
+  interviewerId?: string;
+}
+
+export interface ScqaInput {
+  situation?: string;
+  complication?: string;
+  question?: string;
+  answer?: string;
+}
+
+export interface ProgramDocInput {
+  problem?: string;
+  goal?: string;
+  targetMetrics?: string;
+  scopeIn?: string;
+  scopeOut?: string;
+  costEstimateRp?: number;
+  benefitEstimate?: string;
+  bigPlanFlow?: string;
+  bigPlanMilestones?: string;
+  bigPlanBudgetRp?: number;
+}
+
+export interface SprintInput {
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  goal: string;
+}
+
+export interface BacklogInput {
+  title: string;
+  description?: string;
+  sprintId?: string | null;
+  position: number;
+  status: BacklogStatus;
+}
+
+export interface TaskInput {
+  title: string;
+  backlogItemId?: string | null;
+  picUserId?: string | null;
+  dueOn?: string | null;
+  status: TaskStatus;
+}
+
+export interface RiskInput {
+  description: string;
+  impact: RiskImpact;
+  mitigation: string;
+  status: RiskStatus;
+}
+
+export interface WeeklyReportInput {
+  weekStart: string;
+  done: string;
+  next: string;
+  blockers?: string;
+  demoable?: string;
+}
+
+export interface CostEntryInput {
+  kind: CostKind;
+  amountRp: number;
+  period: string;
+  note?: string;
+}
+
+export interface RagOverrideInput {
+  color: RagColor | null;
+  reason: string;
+}
+
+export interface ScopeChangeInput {
+  proposal: string;
+  reason: string;
+  scheduleImpactDays: number;
+  costImpactRp: number;
+}
+
+export interface ScopeDecisionInput {
+  approve: boolean;
+  note?: string;
+}
+
+export interface EscalationInput {
+  question: string;
+}
+
+export interface EscalationDecisionInput {
+  decision: string;
+}
+
+export interface ClosingInput {
+  handoverNotes?: string;
+  finalTestResult?: string;
+  targetVsActual?: string;
+  lessons?: string;
+  mentoringPlan?: string;
+  mentoringPicId?: string;
+}
