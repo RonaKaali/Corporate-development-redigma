@@ -9,6 +9,7 @@ import {
   listScopeChanges,
   listIdeas,
   listMonthlyCost,
+  listProposers,
   signOffClosing,
   updateChild,
 } from "./repository";
@@ -35,6 +36,12 @@ function firstArg(call: FakeCall | undefined, name: string): unknown {
 }
 
 describe("bdpm repository", () => {
+  it("listProposers escapes LIKE wildcards instead of dropping them", async () => {
+    const { db, calls } = fakeDb(() => okData([]));
+    await listProposers(db, " 50%_a\\b ");
+    expect(op(calls[0], "ilike")[0]).toEqual(["name", "%50\\%\\_a\\\\b%"]);
+  });
+
   it("createIdea calls the create_idea RPC once with the new proposer fields", async () => {
     const { db, calls } = fakeDb(() => okData("idea-1"));
     const id = await createIdea(db, bd, {

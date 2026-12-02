@@ -1,17 +1,14 @@
 import { requireBdpmActor, requireWriter } from "@/lib/bdpm/actor";
-import { BdpmDbError, BdpmHttpError, ok, readJson, withErrors } from "@/lib/bdpm/http";
-import { ideaIdFrom, today } from "@/lib/bdpm/route-kit";
+import { ok, readJson, withErrors } from "@/lib/bdpm/http";
+import { applyTransitionOr422, ideaIdFrom, today } from "@/lib/bdpm/route-kit";
 import {
-  applyTransition,
   getConfig,
   getEscalation,
   getIdeaDetail,
   getRejectionNotice,
-  getStageContext,
   getTransition,
   listTransitions,
 } from "@/lib/bdpm/repository";
-import { allowedActions } from "@/lib/bdpm/stage-machine";
 import { parseTransition } from "@/lib/bdpm/validate";
 
 export const runtime = "nodejs";
@@ -28,17 +25,8 @@ export const POST = withErrors<{ id: string }>(async (request, { params }) => {
   const { actor, db } = await requireBdpmActor();
   requireWriter(actor);
   const input = parseTransition(await readJson(request));
+  const applied = await applyTransitionOr422(db, actor, ideaId, input);
   const config = await getConfig(db);
-  let applied;
-  try {
-    applied = await applyTransition(db, ideaId, input);
-  } catch (error) {
-    if (error instanceof BdpmDbError && error.code === "BD422") {
-      const idea = await getStageContext(db, ideaId);
-      throw new BdpmHttpError(422, { status: "illegal_transition", allowed: allowedActions(idea, actor, config.criteria) });
-    }
-    throw error;
-  }
   const [idea, transition] = await Promise.all([
     getIdeaDetail(db, ideaId, actor, config, today()),
     getTransition(db, applied.transitionId),
