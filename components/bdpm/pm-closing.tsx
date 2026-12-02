@@ -1,8 +1,8 @@
 "use client";
 
 import { getBdpmApi } from "@/lib/bdpm/source";
-import { canEdit } from "@/lib/bdpm/permissions";
-import { formatWibTime } from "@/lib/bdpm/messages";
+import { canDecideEscalation, canEdit } from "@/lib/bdpm/permissions";
+import { escalationStageMessage, formatWibTime } from "@/lib/bdpm/messages";
 import type { Actor, IdeaDetail, Member } from "@/lib/bdpm/types";
 import { LoadView, useLoad, useSubmit, FormError, memberName } from "./common";
 import { QuickForm, ReadList } from "./quick-form";
@@ -11,7 +11,6 @@ import { QuickForm, ReadList } from "./quick-form";
 export function EscalationSection({ idea, actor, members, onSaved }: { idea: IdeaDetail; actor: Actor; members: Member[]; onSaved: () => void }) {
   const api = getBdpmApi();
   const { state, reload } = useLoad(() => api.escalations(idea.id), `esc-${idea.id}-${idea.currentStage}`);
-  const canDecide = canEdit("escalationDecision", idea, actor);
 
   return (
     <section className="ocard" aria-labelledby="escalation-heading">
@@ -26,36 +25,66 @@ export function EscalationSection({ idea, actor, members, onSaved }: { idea: Ide
                 <p className="text-sm text-muted-foreground">Belum ada eskalasi.</p>
               ) : (
                 <div className="flex flex-col gap-4">
-                  {data.escalations.map((e) => (
-                    <div key={e.id} className="flex flex-col gap-2 border-b border-border pb-3 text-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="whitespace-pre-wrap break-words font-semibold">{e.question}</span>
-                        <span className={`badge ${e.status === "terbuka" ? "badge-masalah" : "badge-selesai"}`}>{e.status === "terbuka" ? "Terbuka" : "Diputus"}</span>
+                  {data.escalations.map((e) => {
+                    const canDecide = canDecideEscalation(idea, actor, e);
+                    return (
+                      <div key={e.id} className="flex flex-col gap-2 border-b border-border pb-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="whitespace-pre-wrap break-words font-semibold">{e.question}</span>
+                          <span className={`badge ${e.status === "terbuka" ? "badge-masalah" : "badge-selesai"}`}>{e.status === "terbuka" ? "Terbuka" : "Diputus"}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          Diminta: {memberName(e.requestedBy, members)} · Untuk: {memberName(e.assigneeId, members)}
+                        </div>
+                        {e.decision ? <p className="whitespace-pre-wrap break-words text-xs">Keputusan: {e.decision}</p> : null}
+                        {e.status === "terbuka" ? (
+                          canDecide ? (
+                            <QuickForm
+                              prefix={`esc-${e.id}`}
+                              submitLabel="Simpan keputusan"
+                              onDone={() => {
+                                reload();
+                                onSaved();
+                              }}
+                              onSubmit={(vals) => api.decideEscalation(idea.id, e.id, { decision: vals.decision ?? "" })}
+                              fields={[{ name: "decision", label: "Keputusan atasan", kind: "textarea", required: true }]}
+                            />
+                          ) : (
+                            <p className="text-xs text-muted-foreground">Menunggu keputusan atasan.</p>
+                          )
+                        ) : null}
                       </div>
-                      <div className="text-xs text-muted-foreground">
-                        Diminta: {memberName(e.requestedBy, members)} · Untuk: {memberName(e.assigneeId, members)}
-                      </div>
-                      {e.decision ? <p className="whitespace-pre-wrap break-words text-xs">Keputusan: {e.decision}</p> : null}
-                      {e.status === "terbuka" && canDecide ? (
-                        <QuickForm
-                          prefix={`esc-${e.id}`}
-                          submitLabel="Simpan keputusan"
-                          onDone={() => {
-                            reload();
-                            onSaved();
-                          }}
-                          onSubmit={(vals) => api.decideEscalation(idea.id, e.id, { decision: vals.decision ?? "" })}
-                          fields={[{ name: "decision", label: "Keputusan atasan", kind: "textarea", required: true }]}
-                        />
-                      ) : null}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
           )}
         </LoadView>
-        <p className="text-xs text-muted-foreground">Ajukan eskalasi lewat tombol aksi tahap (PM).</p>
+        {canEdit("escalationCreate", idea, actor) ? (
+          <QuickForm
+            prefix="esc-baru"
+            submitLabel="Ajukan eskalasi"
+            reset={true}
+            onDone={() => {
+              reload();
+              onSaved();
+            }}
+            onSubmit={async (vals) => {
+              const res = await api.createEscalation(idea.id, { question: vals.question ?? "" });
+              if (res.status === "illegal_transition") {
+                return {
+                  status: "invalid",
+                  issues: [{ path: "question", message: escalationStageMessage(idea.currentStage) }],
+                } as const;
+              }
+              return res;
+            }}
+            fields={[{ name: "question", label: "Pertanyaan untuk atasan", kind: "textarea", required: true }]}
+          />
+        ) : (
+          <p className="text-xs text-muted-foreground">Eskalasi diajukan oleh PM di tahap Pelaksanaan atau Pemantauan.</p>
+        )}
       </div>
     </section>
   );

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { getBdpmApi } from "@/lib/bdpm/source";
-import { canEdit, visibleFrom } from "@/lib/bdpm/permissions";
+import { canEdit, canDecideScope, visibleFrom } from "@/lib/bdpm/permissions";
 import { formatRp } from "@/lib/bdpm/messages";
 import type { Actor, IdeaDetail, ScopeChange } from "@/lib/bdpm/types";
 import { LoadView, useLoad, useSubmit, Field, parseSignedRp } from "./common";
@@ -84,7 +84,6 @@ export function ScopeChangeSection({
   const api = getBdpmApi();
   const { state, reload } = useLoad(() => api.scopeChanges(idea.id), `scope-${idea.id}-${idea.currentStage}`);
   const canCreate = canEdit("scopeCreate", idea, actor);
-  const canDecide = canEdit("scopeDecision", idea, actor);
 
   return (
     <section className="ocard" aria-labelledby="scope-heading">
@@ -129,15 +128,19 @@ export function ScopeChangeSection({
                               Catatan atasan: {c.decisionNote}
                             </p>
                           ) : null}
-                          {c.status === "diajukan" && canDecide ? (
-                            <DecisionForm
-                              ideaId={idea.id}
-                              change={c}
-                              onDone={() => {
-                                reload();
-                                onSaved();
-                              }}
-                            />
+                          {c.status === "diajukan" ? (
+                            canDecideScope(idea, actor, c) ? (
+                              <DecisionForm
+                                ideaId={idea.id}
+                                change={c}
+                                onDone={() => {
+                                  reload();
+                                  onSaved();
+                                }}
+                              />
+                            ) : (
+                              <p className="text-xs text-muted-foreground">Menunggu keputusan atasan.</p>
+                            )
                           ) : null}
                         </div>
                       );
