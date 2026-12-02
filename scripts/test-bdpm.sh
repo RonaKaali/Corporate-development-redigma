@@ -25,7 +25,12 @@ SQL
   export DATABASE_URL="postgresql:///redigma_bdpm?host=/var/run/postgresql"
 fi
 
-echo "DATABASE_URL host only (credentials not printed)"
+# Safety: this script drops schema bdpm and wipes auth.users. Local Postgres only.
+# shellcheck source=scripts/db-url-guard.sh
+source "$ROOT/scripts/db-url-guard.sh"
+require_local_db_url "$DATABASE_URL" || exit 2
+
+echo "DATABASE_URL is local (credentials not printed)"
 psql --version
 echo "migration: ${MIGRATION}"
 
@@ -35,7 +40,17 @@ psql_cmd() {
 
 echo "=== prepare auth stub and API roles ==="
 psql_cmd -v ON_ERROR_STOP=1 <<'SQL'
+-- Only ever touch an auth schema this script created (marked bdpm-test-stub).
+do $guard$
+begin
+  if exists (select 1 from pg_catalog.pg_namespace where nspname = 'auth')
+     and coalesce(pg_catalog.obj_description((select oid from pg_catalog.pg_namespace where nspname = 'auth'), 'pg_namespace'), '') <> 'bdpm-test-stub' then
+    raise exception 'refusing: schema auth exists and is not the bdpm test stub (real Supabase auth?)';
+  end if;
+end
+$guard$;
 create schema if not exists auth;
+comment on schema auth is 'bdpm-test-stub';
 create table if not exists auth.users (
   id uuid primary key,
   email text

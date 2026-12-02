@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:sql": "bash scripts/test-bdpm.sh"
+    "test:sql": "bash scripts/db-url-guard.test.sh && bash scripts/test-bdpm.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
