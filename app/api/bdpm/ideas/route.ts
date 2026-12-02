@@ -1,6 +1,6 @@
 import { requireBdpmActor, requireRole } from "@/lib/bdpm/actor";
-import { created, invalid, ok, readJson, withErrors } from "@/lib/bdpm/http";
-import { today } from "@/lib/bdpm/route-kit";
+import { created, ok, readJson, withErrors } from "@/lib/bdpm/http";
+import { filterValue, today } from "@/lib/bdpm/route-kit";
 import { createIdea, getConfig, getIdeaDetail, listIdeas } from "@/lib/bdpm/repository";
 import { STAGES } from "@/lib/bdpm/types";
 import type { IdeaStatus, Stage } from "@/lib/bdpm/types";
@@ -10,13 +10,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const STATUSES: readonly IdeaStatus[] = ["aktif", "tidak_dilanjutkan", "selesai"];
-
-function filterValue<T extends string>(raw: string | null, options: readonly T[], path: string): T | null {
-  if (raw === null || raw === "") return null;
-  const found = options.find((option) => option === raw);
-  if (!found) throw invalid(path, "pilihan tidak dikenal");
-  return found;
-}
 
 export const GET = withErrors<Record<string, never>>(async (request) => {
   const { db } = await requireBdpmActor();

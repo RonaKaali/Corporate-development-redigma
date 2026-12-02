@@ -59,6 +59,29 @@ describe("bdpm core routes", () => {
     expect((await GET(jsonRequest("/api/bdpm/me", "GET"), params({}))).status).toBe(401);
   });
 
+  it("GET /members?role= filters candidates (atasan picker) and rejects unknown roles", async () => {
+    as(bdActor);
+    repo.listMembers.mockResolvedValue([
+      { userId: "a", roles: ["atasan"] },
+      { userId: "b", roles: ["bd", "pm"] },
+      { userId: "c", roles: ["bd", "atasan"] },
+    ]);
+    const { GET } = await import("./members/route");
+    const atasan = await GET(jsonRequest("/api/bdpm/members?role=atasan", "GET"), params({}));
+    expect(await atasan.json()).toEqual({
+      status: "ok",
+      members: [
+        { userId: "a", roles: ["atasan"] },
+        { userId: "c", roles: ["bd", "atasan"] },
+      ],
+    });
+    const all = await GET(jsonRequest("/api/bdpm/members?role=", "GET"), params({}));
+    expect((await all.json()).members).toHaveLength(3);
+    const bad = await GET(jsonRequest("/api/bdpm/members?role=boss", "GET"), params({}));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).issues).toEqual([{ path: "role", message: "pilihan tidak dikenal" }]);
+  });
+
   it("GET /members and /config pass through", async () => {
     as(reader);
     repo.listMembers.mockResolvedValue([{ userId: "u" }]);
