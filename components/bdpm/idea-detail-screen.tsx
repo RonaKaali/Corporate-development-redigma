@@ -11,6 +11,10 @@ import { ReadList } from "./quick-form";
 import { formatWibTime } from "@/lib/bdpm/messages";
 import { StageActions } from "@/components/bdpm/stage-actions";
 import { InterviewSection, ScqaSection, ProgramDocSection } from "./bd-sections";
+import { BoardSection } from "./pm-board";
+import { MonitoringSection } from "./pm-monitoring";
+import { ScopeChangeSection } from "./pm-scope";
+import { EscalationSection, ClosingSection } from "./pm-closing";
 
 function TransitionHistory({ id, version, members }: { id: string; version: number; members: Member[] }) {
   const api = getBdpmApi();
@@ -151,6 +155,15 @@ export function IdeaDetailScreen({ id }: { id: string }) {
                 <InterviewSection idea={idea} actor={actor} members={members} onSaved={refresh} />
                 {(visibleFrom("scqa", idea.currentStage) || idea.scqa) ? <ScqaSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
                 {(visibleFrom("programDoc", idea.currentStage) || idea.programDoc) ? <ProgramDocSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
+                {visibleFrom("board", idea.currentStage) ? <BoardSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
+                {visibleFrom("scope", idea.currentStage) ? <ScopeChangeSection idea={idea} actor={actor} onSaved={refresh} /> : null}
+                {visibleFrom("monitoring", idea.currentStage) ? (
+                  <>
+                    <MonitoringSection idea={idea} actor={actor} members={members} onSaved={refresh} />
+                    <EscalationSection idea={idea} actor={actor} members={members} onSaved={refresh} />
+                  </>
+                ) : null}
+                {visibleFrom("closing", idea.currentStage) ? <ClosingSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
               </div>
             </div>
           );
