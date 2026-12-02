@@ -14,7 +14,7 @@ Standalone Next.js app (App Router, Tailwind, pnpm) for the REDIGMA BD/PM idea p
 | `supabase/migrations/` | Backend | `bdpm` schema, RLS, RPCs (`apply_transition`, `create_idea`), `monthly_cost` view |
 | `supabase/tests/`, `scripts/test-bdpm.sh` | Backend | SQL tests on a scratch Postgres |
 | `lib/bdpm/` | Backend | stage machine, types, validators, repository |
-| `app/api/bdpm/` | Backend | route handlers (see `api-contract.md`) |
+| `app/api/bdpm/` | Backend | route handlers (see `docs/api-contract.md`) |
 | `lib/supabase/`, `lib/auth/`, `proxy.ts` | Backend | session client, API session guard, page auth guard |
 | `app/` pages, components | Frontend | UI, `/login` |
 
