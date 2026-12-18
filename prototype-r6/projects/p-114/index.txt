@@ -1,0 +1,30 @@
+1:"$Sreact.fragment"
+2:"/_next/static/chunks/26jvt3cpn3wdb.js"
+3:I[20160,["$2"],"default"]
+4:I[19937,["$2"],"default"]
+5:"/_next/static/chunks/04pudt-fsdoee.js"
+6:I[50746,["$2","$5"],""]
+c:I[93972,["$2"],"OutletBoundary"]
+d:"$Sreact.suspense"
+f:"ViewportBoundary"
+10:I[93972,["$2"],"$f"]
+12:"MetadataBoundary"
+13:I[93972,["$2"],"$12"]
+15:I[62365,["$2"],"default",1]
+:HL["/_next/static/chunks/0y9f6ezjvmw56.css","style"]
+:HL["/_next/static/media/43b1f09180d16790-s.p.0xa2imhn0fp5k.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+8:X
+a:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":["$Lb",[["$","script","script-0",{"src":"/_next/static/chunks/04pudt-fsdoee.js","async":true,"nonce":"$undefined"}],["$","script","script-1",{"src":"/_next/static/chunks/0pzcd-_b9_uvr.js","async":true,"nonce":"$undefined"}],["$","script","script-2",{"src":"/_next/static/chunks/2zta1vvfebif7.js","async":true,"nonce":"$undefined"}]],["$","$Lc",null,{"children":["$","$d",null,{"name":"Next.MetadataOutlet","children":"$@e"}]}]]}],"p":false,"v":null}}]]
+9:[["children",{"s":{"n":"id","t":"d","k":"p-114","s":["new"]},"h":66048,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$8"},"c":"$Qa"}]]
+7:[["children",{"s":"projects","h":131584,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$8"},"c":"$Q9"}]]
+0:{"P":null,"c":["","projects","p-114",""],"q":"","i":false,"t":{"t":{"s":"","h":131600,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/0y9f6ezjvmw56.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","script","script-0",{"src":"/_next/static/chunks/26jvt3cpn3wdb.js","async":true,"nonce":"$undefined"}]],["$","html",null,{"lang":"id","children":["$","body",null,{"className":"ovR8Ma_variable min-h-dvh bg-background font-sans text-foreground antialiased","children":["$","$L3",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L4",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","main",null,{"className":"flex min-h-dvh flex-col items-center justify-center gap-3 px-6 text-center","children":[["$","h1",null,{"className":"text-xl font-extrabold","children":"Halaman tidak ditemukan"}],["$","p",null,{"className":"max-w-[300px] text-sm text-muted-foreground","children":"Alamat ini tidak ada di R&D Tracker."}],["$","$L6",null,{"href":"/","className":"btn-yellow no-underline","children":"Ke dasbor"}]]}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}]]}],"p":false,"v":null},"c":"$Q7"},"h":{"r":["$","$1","h",{"children":[null,["$","$L10",null,{"children":"$L11"}],["$","$L13",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$d",null,{"name":"Next.Metadata","children":"$L14"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$15",[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/0y9f6ezjvmw56.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","l":"$undefined","p":"$undefined","d":"$undefined","b":"YUaX2qQikzi94C3VzNvYR"}
+16:"/_next/static/chunks/0pzcd-_b9_uvr.js"
+17:"/_next/static/chunks/2zta1vvfebif7.js"
+18:"ProjectDetailScreen"
+19:I[37898,["$2","$5","$16","$17"],"$18"]
+8:C
+b:["$","$L19",null,{"id":"p-114"}]
+11:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]
+1a:I[69755,["$2"],"IconMark"]
+e:null
+14:[["$","title","0",{"children":"Detail proyek · R&D Tracker"}],["$","meta","1",{"name":"description","content":"Prototipe R&D Tracker REDIGMA (data contoh)."}],["$","link","2",{"rel":"icon","href":"/icon.svg?icon.2s-zefc50j0j0.svg","sizes":"any","type":"image/svg+xml"}],["$","$L1a","3",{}]]

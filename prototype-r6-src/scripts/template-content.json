@@ -1,0 +1,53 @@
+{
+ "scqa": {
+  "judul": "Brainstorm SCQA",
+  "pengantar": "Pakai template ini untuk menjelaskan usulan ke orang yang belum tahu konteks. Isi SCQA dulu, setelah paham konteks baru masuk ke Pyramid Principle: jawaban, alasan, bukti.",
+  "bagian": [
+   {"nama": "Situation (Situasi)", "penjelasan": "Kondisi awal, konteks, atau fakta yang sudah disepakati bersama audiens."},
+   {"nama": "Complication (Komplikasi)", "penjelasan": "Masalah, perubahan, hambatan, atau peluang baru yang mengganggu situasi tersebut dan memicu urgensi."},
+   {"nama": "Question (Pertanyaan)", "penjelasan": "Pertanyaan inti yang muncul akibat komplikasi dan perlu dijawab."},
+   {"nama": "Answer (Jawaban)", "penjelasan": "Solusi, rekomendasi, atau kesimpulan utama untuk menjawab pertanyaan tersebut."}
+  ],
+  "piramida": {
+   "pengantar": "Pyramid Principle (Barbara Minto): mulai dari jawaban, lalu alasan, lalu bukti",
+   "lapisan": [
+    {"nama": "Jawaban utama", "penjelasan": "Kesimpulan atau solusi paling atas yang langsung menjawab Question."},
+    {"nama": "Alasan pendukung", "penjelasan": "Dua sampai tiga alasan kenapa jawaban itu paling tepat."},
+    {"nama": "Bukti / data", "penjelasan": "Angka, hasil riset, atau uji coba yang memperkuat tiap alasan."}
+   ],
+   "aturan": [
+    "Taruh ide utama paling atas sebelum detail.",
+    "Setiap alasan harus langsung mendukung jawaban.",
+    "Setiap klaim didukung data konkret."
+   ]
+  },
+  "contoh": {
+   "judul_ide": "Penjualan turun karena pelanggan lama pergi",
+   "situation": "Tiga tahun terakhir tumbuh konsisten, basis pelanggan loyal.",
+   "complication": "Enam bulan terakhir penjualan turun 20%, terutama pelanggan lama berhenti membeli.",
+   "question": "Apa penyebab utama pelanggan pergi, dan tindakan apa yang harus dilakukan?",
+   "answer": "Perusahaan harus segera memperbaiki sistem pengiriman.",
+   "piramida": {
+    "jawaban": "Perbaiki sistem pengiriman dalam 2 bulan ke depan.",
+    "alasan": ["Keluhan terbanyak pelanggan lama adalah pengiriman terlambat.", "Pesaing sudah menawarkan pengiriman di hari yang sama.", "Pelanggan yang menerima tepat waktu tetap membeli ulang."],
+    "bukti": ["62% ulasan bintang 1 dalam 6 bulan menyebut keterlambatan.", "Rata-rata waktu kirim naik dari 2 hari ke 5 hari.", "Tingkat beli ulang pelanggan dengan kiriman tepat waktu 48%, terlambat 17%."]
+   }
+  }
+ },
+ "identitas": {
+  "judul": "1. Identitas Proyek",
+  "pengantar": "Diisi PIC BD setelah atasan ACC dan memilih PIC PM.",
+  "contoh": {
+   "nama_proyek": "AI WhatsApp Auto-Responder",
+   "jenis_proyek": "Produk jualan",
+   "product_goal": "Modul add-on automation marketing siap jual ke klien retail, target pendapatan Rp15.000.000 per bulan.",
+   "pic_proyek": "Raka Wibowo",
+   "pengusul": "Dina Pratiwi",
+   "divisi_terlibat": ["R&D", "Tech Development", "Client Service"],
+   "estimasi_waktu": "4 minggu",
+   "kebutuhan_anggaran": "Rp3.500.000",
+   "alat_perlengkapan": ["API model AI", "Server VPS staging", "Akun uji WhatsApp Business API"],
+   "alur_kerja_besar": ["Riset kebutuhan klien dan skenario chat", "Pengembangan prompt dan integrasi API", "Uji coba internal", "Pilot dengan 2 klien terpilih", "Peluncuran modul ke tim Sales"]
+  }
+ }
+}

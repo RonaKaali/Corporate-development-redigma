@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="REDIGMA app icon option C">
+  <!-- Maskable PWA icon: full-bleed background; glyph inside central 80% safe zone. -->
+  <!-- Glyphs: Funnel Display ExtraBold converted to paths. Brand: Re.digma #07569D / #FFC700. -->
+  <rect width="512" height="512" fill="#FFC700"/>
+  <g transform="translate(60.133 388.720) scale(0.997541)">
+    <path d="M28.000 0.000V-283.500H178.500Q224.350 -283.500 250.425 -262.850Q276.500 -242.200 276.500 -206.500Q276.500 -182.700 265.125 -166.425Q253.750 -150.150 234.150 -144.200V-142.800Q254.450 -142.800 265.475 -131.775Q276.500 -120.750 276.500 -98.700V0.000H210.700V-105.000H93.800V0.000ZM93.800 -162.400H174.300Q192.500 -162.400 202.300 -170.800Q212.100 -179.200 212.100 -194.250Q212.100 -209.650 202.300 -217.875Q192.500 -226.100 174.300 -226.100H93.800Z" fill="#07569D"/>
+    <circle cx="329.000" cy="-28.560" r="35.700" fill="#07569D"/>
+  </g>
+</svg>

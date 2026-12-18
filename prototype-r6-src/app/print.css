@@ -1,0 +1,17 @@
+/* Prototype r3: print rules for "Cetak PDF" on /reports (the token set has none). */
+@media print {
+  .no-print,
+  .side-nav,
+  .bottom-nav {
+    display: none !important;
+  }
+  .app-column,
+  .app-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}
