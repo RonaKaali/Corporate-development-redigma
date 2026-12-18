@@ -1,0 +1,8 @@
+# REDIGMA BD/PM tracker: local Supabase CLI settings only.
+# Live project jccxekakcysnuwfybdle is SHARED with Super App v2. This file deliberately has no
+# project_id and no [api] block, so nothing here can overwrite the live API settings.
+# Never run `supabase config push` or `supabase db push` from this repo.
+# The migration is applied as SQL by DevOps after approval; `bdpm` is exposed in the Dashboard then.
+
+[db]
+major_version = 15
