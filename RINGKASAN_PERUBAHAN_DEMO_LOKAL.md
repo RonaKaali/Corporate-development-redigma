@@ -219,3 +219,20 @@ tanggal target (kuning ≤ 7 hari, merah bila telat), progress bar. Filter cari 
 ## Verifikasi
 - `pnpm test` 277 lulus, `pnpm typecheck` & `pnpm lint` bersih, `pnpm build` (demo) sukses,
   dicoba di browser desktop 1440px & HP 390px tanpa error.
+
+---
+
+# Tambahan 22 Desember 2026 — Timeline lebih jelas + Notulen rapat
+
+- **Timeline proyek** (dasbor): sumbu bulan + tanggal tiap Senin, label "Hari ini", batang mulai → target (⚑ tanggal),
+  isi warna tua = progress (angka % di dalam batang), keterangan "x hari lagi / Telat x hari / Hold / Selesai" per proyek,
+  urut berdasarkan target, tombol sembunyikan yang selesai.
+- **Notulen rapat** (halaman Weekly, menggantikan "Ringkasan untuk grup"): tempel atau unggah transkrip (.txt Whisper, .srt, .vtt)
+  → tombol **Buat notulen** → notulen lengkap: tanggal (default Kamis terakhir), waktu, peserta, notulis, sumber transkrip,
+  tabel status proyek, pembahasan per proyek (status, langkah, alasan hold, keputusan rapat, kutipan transkrip yang menyebut
+  nama proyek), keputusan & tindak lanjut, catatan lain, lampiran transkrip lengkap.
+  Bisa **Unduh Word (.doc)**, unduh .md, salin teks, dan simpan ke arsip (di browser ini).
+  Tombol "Salin ringkasan singkat (WA)" tetap ada.
+- Keputusan weekly kini dicatat ke tanggal Kamis rapat (hari Kamis sepanjang hari, atau Kamis berikutnya).
+- Belum ada AI peringkas: pembahasan diambil dari baris transkrip yang menyebut nama proyek. Alat rekam + transkrip otomatis
+  adalah proyek terpisah ("Alat rekam meeting").
