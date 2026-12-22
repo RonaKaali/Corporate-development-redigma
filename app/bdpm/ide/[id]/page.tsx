@@ -1,11 +1,7 @@
-import type { Metadata } from "next";
-import { IdeaDetailScreen } from "@/components/bdpm/idea-detail-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Detail ide",
-};
-
+/** Alamat lama (/bdpm/ide/<id>) dipindah ke menu Proyek. */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <IdeaDetailScreen id={id} />;
+  redirect(`/bdpm/proyek/${encodeURIComponent(id)}`);
 }

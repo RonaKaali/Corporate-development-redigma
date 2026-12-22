@@ -4,13 +4,14 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
-import { DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon, WeeklyIcon } from "@/components/bdpm/nav-icons";
+import { DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon, ProjectIcon, WeeklyIcon } from "@/components/bdpm/nav-icons";
 import { DEMO_BANNER_TEXT, isDemoMode } from "@/lib/bdpm/demo-mode";
 import { getBdpmAuth, type Session } from "@/lib/bdpm/auth";
 import { BDPM_NAV, SIGN_OUT_LABEL } from "@/lib/bdpm/nav";
 
 const NAV_ICONS: Record<string, typeof DashboardIcon> = {
   "/bdpm": DashboardIcon,
+  "/bdpm/proyek": ProjectIcon,
   "/bdpm/pipeline": PipelineIcon,
   "/bdpm/weekly": WeeklyIcon,
   "/bdpm/ide/baru": PlusIcon,
@@ -40,7 +41,10 @@ export function BdpmShell({ session, children }: { session: Session; children: R
       return cleanPath.startsWith("/bdpm/ide/baru");
     }
     if (cleanHref === "/bdpm/pipeline") {
-      return cleanPath.startsWith("/bdpm/pipeline") || (cleanPath.startsWith("/bdpm/ide/") && !cleanPath.startsWith("/bdpm/ide/baru"));
+      return cleanPath.startsWith("/bdpm/pipeline");
+    }
+    if (cleanHref === "/bdpm/proyek") {
+      return cleanPath.startsWith("/bdpm/proyek") || (cleanPath.startsWith("/bdpm/ide/") && !cleanPath.startsWith("/bdpm/ide/baru"));
     }
     if (cleanHref === "/bdpm/weekly") return cleanPath.startsWith("/bdpm/weekly");
     return cleanPath === cleanHref;

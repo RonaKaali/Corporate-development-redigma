@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RagBadge, StageBadge } from "@/components/bdpm/common";
 import { PicChips, ProgressBar } from "@/components/bdpm/ui-bits";
@@ -23,8 +23,13 @@ export function ProjectTracker({
   stepStages = null,
   stepLabel = null,
   onClearStep,
+  title = "Tracker proyek",
+  rowActions,
 }: {
   ideas: IdeaSummary[];
+  title?: string;
+  /** Tombol per baris (mis. Edit / Hapus) — kolom "Aksi" muncul bila diisi. */
+  rowActions?: (idea: IdeaSummary) => ReactNode;
   stepStages?: readonly Stage[] | null;
   stepLabel?: string | null;
   onClearStep?: () => void;
@@ -45,7 +50,7 @@ export function ProjectTracker({
     <section id="tracker-proyek" className="ocard flex min-w-0 flex-col gap-3 scroll-mt-4" aria-labelledby="tracker-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="tracker-heading" className="text-base font-bold">
-          Tracker proyek
+          {title}
         </h2>
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           {stepLabel ? (
@@ -102,7 +107,7 @@ export function ProjectTracker({
         <p className="text-sm text-muted-foreground">Tidak ada proyek yang cocok dengan filter ini.</p>
       ) : (
         <div className="-mx-5 min-w-0 overflow-x-auto px-5">
-          <table className="dtable w-full min-w-[860px] border-collapse text-left text-sm">
+          <table className={`dtable w-full ${rowActions ? "min-w-[940px]" : "min-w-[860px]"} border-collapse text-left text-sm`}>
             <thead>
               <tr className="border-b border-border">
                 <th className="px-3 py-2.5">Proyek</th>
@@ -114,6 +119,7 @@ export function ProjectTracker({
                 <th className="px-3 py-2.5">Prioritas</th>
                 <th className="px-3 py-2.5">Status</th>
                 <th className="px-3 py-2.5">RAG</th>
+                {rowActions ? <th className="px-3 py-2.5 text-right">Aksi</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -122,7 +128,7 @@ export function ProjectTracker({
                 return (
                   <tr key={idea.id} className="border-b border-border align-top">
                     <td className="px-3 py-2.5">
-                      <Link href={`/bdpm/ide/${idea.id}`} className="link font-semibold break-words">
+                      <Link href={`/bdpm/proyek/${idea.id}`} className="link font-semibold break-words">
                         {idea.title}
                       </Link>
                     </td>
@@ -144,6 +150,11 @@ export function ProjectTracker({
                       </span>
                     </td>
                     <td className="px-3 py-2.5">{idea.rag ? <RagBadge rag={idea.rag} /> : "—"}</td>
+                    {rowActions ? (
+                      <td className="px-3 py-2.5">
+                        <span className="flex items-start justify-end gap-1.5">{rowActions(idea)}</span>
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}
