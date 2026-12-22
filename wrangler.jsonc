@@ -9,5 +9,10 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Nilai publik (bukan rahasia) Supabase kantor — juga diisi sebagai build variable di Workers Builds.
+  "vars": {
+    "NEXT_PUBLIC_SUPABASE_URL": "https://ktcaomyimlntsiipsxik.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_IHQBFr6nsIYzvPgAMTsPhw_f-kFrI-t"
+  }
 }
