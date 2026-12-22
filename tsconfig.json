@@ -38,6 +38,8 @@
   "exclude": [
     "node_modules",
     "prototype-r6",
-    "prototype-r6-src"
+    "prototype-r6-src",
+    ".open-next",
+    ".wrangler"
   ]
 }
