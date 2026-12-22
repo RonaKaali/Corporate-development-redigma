@@ -3,17 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { BdpmPage, LoadView, useLoad } from "@/components/bdpm/common";
-import { CalendarIcon, CopyIcon, DueChip, PicChips, ProgressBar } from "@/components/bdpm/ui-bits";
+import { CalendarIcon, DueChip, PicChips, ProgressBar } from "@/components/bdpm/ui-bits";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { isOk } from "@/lib/bdpm/api";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { PROJECT_STEPS, formatTanggalId, progressValue } from "@/lib/bdpm/tracker";
-import { DECISION_KIND_LABELS, isStale, stepIndexOf, weeklySummaryText } from "@/lib/bdpm/ops";
+import { DECISION_KIND_LABELS, isStale, stepIndexOf } from "@/lib/bdpm/ops";
+import { NotulenCard } from "@/components/bdpm/notulen-card";
 import {
   HANDOVER_LABELS,
   clarityMissing,
   currentStepIndex,
   handoverStatus,
+  meetingDateFor,
   nextWeeklyMeeting,
   normalizeWorkplan,
   sortedUpdates,
@@ -195,47 +197,13 @@ function WeeklyProjectCard({ idea, data, meeting, onSaved }: { idea: IdeaSummary
   );
 }
 
-function CopySummary({ data, meeting }: { data: DashboardResponse; meeting: string }) {
-  const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
-  const [show, setShow] = useState(false);
-  const text = weeklySummaryText(data.ideas, meeting, todayWib());
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState("ok");
-    } catch {
-      setState("fail");
-      setShow(true);
-    }
-    setTimeout(() => setState("idle"), 2500);
-  }
-
-  return (
-    <section className="ocard min-w-0" aria-labelledby="ringkasan-wa">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 id="ringkasan-wa" className="text-base font-bold">Ringkasan untuk grup</h2>
-          <p className="text-xs text-muted-foreground">Salin hasil weekly lalu tempel ke grup WhatsApp tim, supaya keputusan sampai ke semua orang.</p>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" className="chip" onClick={() => setShow(!show)}>{show ? "Tutup" : "Lihat teks"}</button>
-          <button type="button" className="btn-yellow" onClick={copy}>
-            <CopyIcon className="h-4 w-4" /> {state === "ok" ? "Tersalin ✓" : "Salin ringkasan"}
-          </button>
-        </div>
-      </div>
-      {state === "fail" ? <p className="text-xs text-red-600">Browser menolak menyalin otomatis — salin manual dari kotak di bawah.</p> : null}
-      {show ? <textarea readOnly className="field-input mt-2 font-mono text-xs" rows={12} value={text} aria-label="Teks ringkasan weekly" /> : null}
-    </section>
-  );
-}
-
 /** Agenda weekly follow-up Corporate Development: Kamis 12.00–13.00 WIB. */
 export function WeeklyScreen() {
   const api = getBdpmApi();
   const { state, reload } = useLoad(() => api.dashboard(), "weekly");
   const meeting = nextWeeklyMeeting();
+  /** tanggal keputusan: Kamis hari ini (sepanjang hari) atau Kamis berikutnya */
+  const decisionDate = meetingDateFor();
 
   return (
     <BdpmPage title="Weekly follow-up" subtitle="Rapat mingguan tiap Kamis 12.00–13.00 WIB: progress, blocker, lalu keputusan lanjut / hold / stop.">
@@ -250,7 +218,7 @@ export function WeeklyScreen() {
           const titleOf = (id: string) => data.ideas.find((i) => i.id === id)?.title ?? id;
           const today = todayWib();
           const stale = active.filter((i) => isStale(i, today));
-          const decidedToday = data.ideas.filter((i) => normalizeWorkplan(i.workplan).decisions.some((d) => d.on === meeting)).length;
+          const decidedToday = data.ideas.filter((i) => normalizeWorkplan(i.workplan).decisions.some((d) => d.on === decisionDate)).length;
           const refresh = reload;
 
           return (
@@ -290,14 +258,14 @@ export function WeeklyScreen() {
                 </section>
               ) : null}
 
-              <CopySummary data={data} meeting={meeting} />
+              <NotulenCard data={data} />
 
               <section className="flex min-w-0 flex-col gap-3" aria-labelledby="weekly-aktif">
                 <h2 id="weekly-aktif" className="text-lg font-bold">Proyek berjalan</h2>
                 {active.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada proyek berjalan.</p>
                 ) : (
-                  active.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={meeting} onSaved={refresh} />)
+                  active.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={decisionDate} onSaved={refresh} />)
                 )}
               </section>
 
@@ -309,7 +277,7 @@ export function WeeklyScreen() {
                 {incoming.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada ide yang menunggu.</p>
                 ) : (
-                  incoming.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={meeting} onSaved={refresh} />)
+                  incoming.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={decisionDate} onSaved={refresh} />)
                 )}
               </section>
 
@@ -318,7 +286,7 @@ export function WeeklyScreen() {
                 {held.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada proyek yang sedang hold.</p>
                 ) : (
-                  held.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={meeting} onSaved={refresh} />)
+                  held.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={decisionDate} onSaved={refresh} />)
                 )}
               </section>
 

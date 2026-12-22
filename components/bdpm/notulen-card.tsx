@@ -1,0 +1,242 @@
+"use client";
+
+import { useState, type ChangeEvent } from "react";
+import { CopyIcon } from "@/components/bdpm/ui-bits";
+import { Field } from "@/components/bdpm/common";
+import { buildNotulen, formatTanggalPanjang, notulenFileName, notulenToWordHtml, parseTranscript } from "@/lib/bdpm/notulen";
+import { weeklySummaryText } from "@/lib/bdpm/ops";
+import { lastMeetingOnOrBefore, newEntryId, todayWib } from "@/lib/bdpm/workplan";
+import type { DashboardResponse } from "@/lib/bdpm/types";
+
+/**
+ * Notulen rapat weekly: rekam rapat (alat terpisah) → tempel / unggah transkrip →
+ * notulen lengkap (tanggal, peserta, status, keputusan, pembahasan per proyek,
+ * transkrip) siap diunduh sebagai Word. Arsip tersimpan di browser ini.
+ */
+
+const ARCHIVE_KEY = "bdpm-notulen-v1";
+const MAX_FILE_BYTES = 2_000_000;
+
+interface SavedNotulen {
+  id: string;
+  date: string;
+  savedAt: string;
+  markdown: string;
+}
+
+function readArchive(): SavedNotulen[] {
+  try {
+    if (typeof window === "undefined") return [];
+    const raw = window.localStorage.getItem(ARCHIVE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as SavedNotulen[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((n) => n && typeof n.markdown === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeArchive(list: SavedNotulen[]): boolean {
+  try {
+    window.localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function download(content: string, fileName: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const downloadWord = (markdown: string, date: string) =>
+  download(notulenToWordHtml(markdown, notulenFileName(date)), `${notulenFileName(date)}.doc`, "application/msword");
+
+export function NotulenCard({ data }: { data: DashboardResponse }) {
+  const today = todayWib();
+  const [date, setDate] = useState(() => lastMeetingOnOrBefore(today));
+  const [participants, setParticipants] = useState("");
+  const [notetaker, setNotetaker] = useState("");
+  const [extraNotes, setExtraNotes] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [sourceName, setSourceName] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [archive, setArchive] = useState<SavedNotulen[]>(readArchive);
+  const lineCount = transcript.trim() ? parseTranscript(transcript).length : 0;
+
+  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) {
+      setMessage("File terlalu besar (maks 2 MB teks). Pecah transkripnya atau tempel manual.");
+      return;
+    }
+    if (!/\.(txt|srt|vtt|md)$/i.test(file.name)) {
+      setMessage("Format yang didukung: .txt, .srt, .vtt, .md (hasil transkrip Whisper dsb).");
+      return;
+    }
+    setTranscript(await file.text());
+    setSourceName(file.name);
+    setMessage(`Transkrip "${file.name}" dimuat.`);
+  }
+
+  function generate() {
+    if (!transcript.trim()) {
+      setMessage("Tempel atau unggah transkrip rapat dulu.");
+      return;
+    }
+    setResult(
+      buildNotulen({ date, participants, notetaker, extraNotes, sourceName, transcript, ideas: data.ideas, today }),
+    );
+    setMessage(null);
+  }
+
+  function save() {
+    if (!result) return;
+    const next = [{ id: newEntryId("notulen"), date, savedAt: new Date().toISOString(), markdown: result }, ...archive].slice(0, 30);
+    if (writeArchive(next)) {
+      setArchive(next);
+      setMessage("Notulen disimpan ke arsip (di browser ini).");
+    } else {
+      setMessage("Gagal menyimpan: penyimpanan browser penuh/ditolak. Unduh file Word-nya saja.");
+    }
+  }
+
+  function remove(id: string) {
+    const next = archive.filter((n) => n.id !== id);
+    if (writeArchive(next)) setArchive(next);
+  }
+
+  async function copy(text: string, okMsg: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage(okMsg);
+    } catch {
+      setMessage("Browser menolak menyalin otomatis. Unduh filenya saja.");
+    }
+  }
+
+  return (
+    <section className="ocard min-w-0" aria-labelledby="notulen-heading">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="notulen-heading" className="text-base font-bold">Notulen rapat</h2>
+          <p className="text-xs text-muted-foreground">
+            Rekam rapat → tempel / unggah transkripnya di sini → notulen lengkap (tanggal, peserta, keputusan, pembahasan per
+            proyek, transkrip) siap diunduh sebagai Word.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="chip text-xs"
+          onClick={() => copy(weeklySummaryText(data.ideas, date, today), "Ringkasan singkat untuk grup WA tersalin.")}
+        >
+          <CopyIcon className="h-3.5 w-3.5" /> Salin ringkasan singkat (WA)
+        </button>
+      </div>
+
+      <ol className="mt-2 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
+        {["Rekam rapat (alat rekam / HP)", "Ubah jadi transkrip (.txt / .srt)", "Tempel di sini → Buat notulen"].map((t, i) => (
+          <li key={t} className="flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#07569D] text-[10px] font-bold text-white">{i + 1}</span>
+            {t}
+          </li>
+        ))}
+      </ol>
+
+      <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-3">
+        <Field label="Tanggal rapat" id="nt-date" hint={formatTanggalPanjang(date)}>
+          <input id="nt-date" type="date" className="field-input" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </Field>
+        <Field label="Peserta" id="nt-peserta">
+          <input id="nt-peserta" className="field-input" value={participants} onChange={(e) => setParticipants(e.target.value)} placeholder="cth. Mojo, Hilal, Riski, Rifqi" />
+        </Field>
+        <Field label="Notulis" id="nt-notulis">
+          <input id="nt-notulis" className="field-input" value={notetaker} onChange={(e) => setNotetaker(e.target.value)} placeholder="Nama pencatat" />
+        </Field>
+      </div>
+
+      <div className="mt-1 flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="nt-transkrip" className="field-label mb-0">Transkrip rapat</label>
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            {lineCount ? `${lineCount} baris terbaca` : null}
+            <label className="chip cursor-pointer text-xs">
+              Unggah file transkrip
+              <input type="file" accept=".txt,.srt,.vtt,.md,text/plain" className="sr-only" onChange={onFile} />
+            </label>
+          </span>
+        </div>
+        <textarea
+          id="nt-transkrip"
+          className="field-input font-mono text-xs"
+          rows={8}
+          value={transcript}
+          onChange={(e) => {
+            setTranscript(e.target.value);
+            if (!sourceName) setSourceName("ditempel manual");
+          }}
+          placeholder={"Tempel transkrip di sini, cth.\n[00:01 - 00:13] Selamat siang teman-teman...\n[10:25 - 10:31] Mas Mojo, Motion Craft sampai mana?"}
+        />
+      </div>
+
+      <Field label="Catatan lain (opsional)" id="nt-catatan">
+        <textarea id="nt-catatan" className="field-input" rows={2} value={extraNotes} onChange={(e) => setExtraNotes(e.target.value)} placeholder="Hal di luar proyek, pengumuman, dsb." />
+      </Field>
+
+      <div className="mt-1 flex flex-wrap gap-2">
+        <button type="button" className="btn-yellow" onClick={generate}>Buat notulen</button>
+        {result ? (
+          <>
+            <button type="button" className="btn-accent" onClick={() => downloadWord(result, date)}>Unduh Word (.doc)</button>
+            <button type="button" className="chip" onClick={() => download(result, `${notulenFileName(date)}.md`, "text/markdown;charset=utf-8")}>Unduh .md</button>
+            <button type="button" className="chip" onClick={() => copy(result, "Notulen lengkap tersalin.")}>Salin teks</button>
+            <button type="button" className="chip" onClick={save}>Simpan ke arsip</button>
+          </>
+        ) : null}
+      </div>
+      {message ? <p className="text-xs font-medium text-[#07569D]" role="status">{message}</p> : null}
+
+      {result ? (
+        <div className="mt-2 overflow-hidden rounded-2xl border border-border">
+          <div className="border-b border-border bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">Pratinjau notulen</div>
+          <iframe
+            title="Pratinjau notulen"
+            sandbox=""
+            className="h-[480px] w-full bg-white"
+            srcDoc={notulenToWordHtml(result, notulenFileName(date))}
+          />
+        </div>
+      ) : null}
+
+      {archive.length > 0 ? (
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="text-xs font-semibold text-muted-foreground">Arsip notulen (tersimpan di browser ini)</p>
+          <ul className="mt-1 flex flex-col divide-y divide-slate-100">
+            {archive.map((n) => (
+              <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span>
+                  <span className="font-semibold">{formatTanggalPanjang(n.date)}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">disimpan {formatTanggalPanjang(n.savedAt.slice(0, 10))}</span>
+                </span>
+                <span className="flex gap-1.5">
+                  <button type="button" className="chip text-xs" onClick={() => downloadWord(n.markdown, n.date)}>Unduh Word</button>
+                  <button type="button" className="chip text-xs" onClick={() => { setResult(n.markdown); setDate(n.date); }}>Lihat</button>
+                  <button type="button" className="chip text-xs" onClick={() => remove(n.id)} aria-label={`Hapus notulen ${n.date}`}>Hapus</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
