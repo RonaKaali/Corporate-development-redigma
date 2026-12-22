@@ -63,7 +63,7 @@ export function LoginScreen() {
         <div className="mb-6 text-center">
           <BrandLogo className="mb-4" />
           <h1 className="text-[22px] font-extrabold tracking-tight">Masuk</h1>
-          <p className="text-sm text-muted-foreground mt-1">BD/PM Tracker REDIGMA</p>
+          <p className="text-sm text-muted-foreground mt-1">Dashboard Corporate Development · pakai akun Super App</p>
         </div>
 
         {authError && (

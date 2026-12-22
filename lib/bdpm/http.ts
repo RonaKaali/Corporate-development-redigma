@@ -111,7 +111,7 @@ export function toResponse(error: unknown): Response {
     if (mapped.httpStatus === 500) console.error("bdpm db error", error.code);
     return fail(mapped.httpStatus, mapped.body);
   }
-  console.error("bdpm route error", error instanceof Error ? error.name : typeof error);
+  console.error("bdpm route error", error instanceof Error ? `${error.name}: ${error.message}` : typeof error);
   return fail(500, { status: "error" });
 }
 
