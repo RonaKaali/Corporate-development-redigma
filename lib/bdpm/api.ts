@@ -10,6 +10,7 @@ export interface BdpmApi {
   createIdea(input: T.CreateIdeaInput): Promise<ApiResult<{ idea: T.IdeaDetail }>>;
   getIdea(id: string): Promise<ApiResult<{ idea: T.IdeaDetail }>>;
   updateIdea(id: string, input: T.UpdateIdeaInput): Promise<ApiResult<{ idea: T.IdeaDetail }>>;
+  deleteIdea(id: string): Promise<ApiResult<{ deleted: string }>>;
   transitions(id: string): Promise<ApiResult<{ transitions: T.StageTransition[] }>>;
   transition(id: string, input: T.TransitionInput): Promise<ApiResult<{ idea: T.IdeaDetail; transition: T.StageTransition; rejectionNotice?: T.RejectionNotice; escalation?: T.Escalation }>>;
   addInterview(id: string, input: T.InterviewInput): Promise<ApiResult<{ interview: T.Interview }>>;
@@ -98,6 +99,7 @@ export function createHttpApi(fetchImpl: typeof fetch = fetch, base = "/api/bdpm
     createIdea: (input) => request("POST", "/ideas", input),
     getIdea: (ideaId) => request("GET", `/ideas/${id(ideaId)}`),
     updateIdea: (ideaId, input) => request("PATCH", `/ideas/${id(ideaId)}`, input),
+    deleteIdea: (ideaId) => request("DELETE", `/ideas/${id(ideaId)}`),
     transitions: (ideaId) => request("GET", `/ideas/${id(ideaId)}/transitions`),
     transition: (ideaId, input) => request("POST", `/ideas/${id(ideaId)}/transitions`, input),
     addInterview: (ideaId, input) => request("POST", `/ideas/${id(ideaId)}/interviews`, input),

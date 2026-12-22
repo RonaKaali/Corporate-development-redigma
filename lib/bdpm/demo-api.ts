@@ -436,6 +436,14 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
       touch(idea);
       return ok({ idea: detailOf(idea) });
     },
+    async deleteIdea(id) {
+      const s = load();
+      const before = s.ideas.length;
+      s.ideas = s.ideas.filter((i) => i.id !== id);
+      if (s.ideas.length === before) return notFound();
+      save();
+      return ok({ deleted: id });
+    },
     async transitions(id) {
       const idea = find(id);
       return idea ? ok({ transitions: clone(idea.transitions) }) : notFound();

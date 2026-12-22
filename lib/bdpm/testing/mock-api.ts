@@ -442,6 +442,16 @@ export function createMockApi(opts: {
       const idea = find(id);
       return idea ? { status: "ok", idea: detail(idea) } : { status: "not_found" };
     },
+    async deleteIdea(id) {
+      const failure = await unavailable<{ deleted: string }>();
+      if (failure) return failure;
+      if (!actor.roles.includes("atasan")) return denied();
+      const before = state.ideas.length;
+      state.ideas = state.ideas.filter((i) => i.id !== id);
+      if (state.ideas.length === before) return { status: "not_found" };
+      save();
+      return { status: "ok", deleted: id };
+    },
     async updateIdea(id, input) {
       const failure = await unavailable<{ idea: T.IdeaDetail }>();
       if (failure) return failure;
