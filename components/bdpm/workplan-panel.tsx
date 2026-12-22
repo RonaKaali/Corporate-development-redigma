@@ -8,6 +8,7 @@ import { getBdpmApi } from "@/lib/bdpm/source";
 import { isOk } from "@/lib/bdpm/api";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { formatTanggalId } from "@/lib/bdpm/tracker";
+import { DECISION_KIND_LABELS, isStale } from "@/lib/bdpm/ops";
 import {
   CLARITY_QUESTIONS,
   HANDOVER_LABELS,
@@ -20,7 +21,6 @@ import {
   lastUpdateOn,
   monitoringDays,
   moveStep,
-  needsFollowUp,
   normalizeWorkplan,
   removeStep,
   sortedUpdates,
@@ -28,6 +28,7 @@ import {
   todayWib,
   toggleStep,
   workflowProgress,
+  newEntryId,
 } from "@/lib/bdpm/workplan";
 import type { IdeaDetail, ProjectWorkplan, Stage, UpdateIdeaInput, WorkplanPerson } from "@/lib/bdpm/types";
 
@@ -312,7 +313,7 @@ function WorkflowSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
 
   async function add(e: FormEvent) {
     e.preventDefault();
-    const next = addStep(steps, newTitle, `langkah-${Date.now().toString(36)}`);
+    const next = addStep(steps, newTitle, newEntryId("langkah"));
     if (next && (await save({ ...wp, steps: next }))) setNewTitle("");
   }
 
@@ -385,13 +386,13 @@ function UpdatesSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWo
   const [by, setBy] = useState(idea.picName ?? "");
   const [showAll, setShowAll] = useState(false);
   const updates = sortedUpdates(wp.updates);
-  const stale = idea.status === "aktif" && needsFollowUp(wp, today);
+  const stale = isStale(idea, today);
   const last = lastUpdateOn(wp);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!note.trim() || !on) return;
-    const entry = { id: `update-${Date.now().toString(36)}`, on, note: note.trim(), by: by.trim() || "—" };
+    const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—" };
     if (await save({ ...wp, updates: [...wp.updates, entry] })) setNote("");
   }
 
@@ -479,6 +480,20 @@ function HoldSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkp
           ) : (
             <p className="text-sm">Proyek berjalan (tidak hold).</p>
           )}
+          {wp.decisions.length > 0 ? (
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-muted-foreground">Riwayat keputusan weekly</p>
+              <ul className="mt-1 flex flex-col gap-1 text-sm">
+                {[...wp.decisions].sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id)).slice(0, 5).map((d) => (
+                  <li key={d.id} className="break-words">
+                    <span className="text-xs text-muted-foreground">{formatTanggalId(d.on)} · {d.by} · </span>
+                    <span className="font-semibold">{DECISION_KIND_LABELS[d.decision]}</span>
+                    {d.note ? ` — ${d.note}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div>
             <button type="button" className="chip" onClick={() => setEditing(true)}>Ubah keputusan</button>
           </div>
@@ -573,18 +588,29 @@ function HandoverSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
   );
 }
 
-export function WorkplanPanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: () => void }) {
+export function WorkplanPanel({
+  idea,
+  onSaved,
+  part = "semua",
+}: {
+  idea: IdeaDetail;
+  onSaved: () => void;
+  /** "ringkasan" = kejelasan, objektif & tim, keputusan; "kerja" = alur kerja, update, serah terima */
+  part?: "semua" | "ringkasan" | "kerja";
+}) {
   const wp = normalizeWorkplan(idea.workplan);
   // key = updatedAt supaya form ikut data terbaru setelah simpan
   const k = idea.updatedAt;
+  const ringkasan = part !== "kerja";
+  const kerja = part !== "ringkasan";
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <ClaritySection key={`c-${k}`} idea={idea} wp={wp} onSaved={onSaved} />
-      <ObjectiveTeamSection key={`o-${k}`} idea={idea} wp={wp} onSaved={onSaved} />
-      <HoldSection key={`h-${k}`} idea={idea} wp={wp} onSaved={onSaved} />
-      <WorkflowSection key={`w-${k}`} idea={idea} wp={wp} onSaved={onSaved} />
-      <UpdatesSection key={`u-${k}`} idea={idea} wp={wp} onSaved={onSaved} />
-      {HANDOVER_STAGES.includes(idea.currentStage) ? <HandoverSection key={`s-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+    <div className="flex min-w-0 flex-col gap-5">
+      {ringkasan ? <ClaritySection key={`c-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+      {ringkasan ? <ObjectiveTeamSection key={`o-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+      {ringkasan ? <HoldSection key={`h-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+      {kerja ? <WorkflowSection key={`w-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+      {kerja ? <UpdatesSection key={`u-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+      {kerja && HANDOVER_STAGES.includes(idea.currentStage) ? <HandoverSection key={`s-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
     </div>
   );
 }

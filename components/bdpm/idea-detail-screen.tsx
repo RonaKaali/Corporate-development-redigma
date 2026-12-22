@@ -5,6 +5,10 @@ import { isOk, type ApiResult } from "@/lib/bdpm/api";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { visibleFrom } from "@/lib/bdpm/permissions";
 import { BOARD_STAGES, DECISION_LABELS, ROLE_LABELS, STATUS_LABELS, stageTitle } from "@/lib/bdpm/labels";
+import { PROJECT_STEPS, progressValue } from "@/lib/bdpm/tracker";
+import { stepIndexOf } from "@/lib/bdpm/ops";
+import { todayWib } from "@/lib/bdpm/workplan";
+import { DueChip, PicChips, ProgressBar } from "./ui-bits";
 import type { Actor, IdeaDetail, Member, Stage } from "@/lib/bdpm/types";
 import { BdpmPage, LoadView, RagBadge, useLoad, memberName } from "./common";
 import { ReadList } from "./quick-form";
@@ -55,9 +59,117 @@ function TransitionHistory({ id, version, members }: { id: string; version: numb
   );
 }
 
+type DetailTab = "ringkasan" | "kerja" | "bd" | "pm" | "riwayat";
+
+const TABS: { key: DetailTab; label: string }[] = [
+  { key: "ringkasan", label: "Ringkasan" },
+  { key: "kerja", label: "Rencana kerja" },
+  { key: "bd", label: "Dokumen BD" },
+  { key: "pm", label: "Eksekusi PM" },
+  { key: "riwayat", label: "Riwayat tahap" },
+];
+
+/** Lima langkah besar, dengan tahap rinci di bawahnya (centang = sudah lewat). */
+function StepRail({ idea }: { idea: IdeaDetail }) {
+  const stageIndex = BOARD_STAGES.indexOf(idea.currentStage);
+  const all: Stage[] = [...BOARD_STAGES, "selesai"];
+  const currentBig = stepIndexOf(idea.currentStage);
+  return (
+    <ol className="flex flex-col gap-3">
+      {PROJECT_STEPS.map((step, i) => {
+        const state = idea.status === "selesai" || i < currentBig ? "done" : i === currentBig ? "now" : "next";
+        return (
+          <li key={step.label} className="flex gap-3">
+            <span
+              className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                state === "done" ? "bg-emerald-500 text-white" : state === "now" ? "bg-[#07569D] text-white ring-4 ring-sky-100" : "bg-slate-100 text-slate-400"
+              }`}
+            >
+              {state === "done" ? "✓" : i + 1}
+            </span>
+            <span className="min-w-0">
+              <span className={`block text-sm font-bold ${state === "next" ? "text-slate-400" : "text-slate-800"}`}>{step.label}</span>
+              <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
+                {step.stages.filter((st) => all.includes(st)).map((st) => {
+                  const idx = all.indexOf(st);
+                  const isCurrent = st === idea.currentStage;
+                  const isPast = idea.status === "selesai" || (stageIndex >= 0 && idx < stageIndex);
+                  return (
+                    <span
+                      key={st}
+                      aria-current={isCurrent ? "step" : undefined}
+                      className={`text-[11.5px] ${isCurrent ? "font-bold text-[#07569D]" : isPast ? "text-emerald-700" : "text-slate-400"}`}
+                    >
+                      {isPast ? "✓ " : isCurrent ? "▶ " : ""}
+                      {stageTitle(st)}
+                    </span>
+                  );
+                })}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function ProjectHeader({ idea, members }: { idea: IdeaDetail; members: Member[] }) {
+  const today = todayWib();
+  const big = PROJECT_STEPS[stepIndexOf(idea.currentStage)]?.label;
+  return (
+    <section className="ocard min-w-0" aria-labelledby="idea-header-heading">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={`badge ${idea.status === "selesai" ? "badge-selesai" : idea.status === "tidak_dilanjutkan" ? "badge-masalah" : "badge-baru"}`}>
+          {STATUS_LABELS[idea.status]}
+        </span>
+        {big ? <span className="badge badge-netral">{big === stageTitle(idea.currentStage) ? big : `${big} · ${stageTitle(idea.currentStage)}`}</span> : null}
+        {idea.onHold ? <span className="badge badge-masalah">Hold</span> : null}
+        <RagBadge rag={idea.rag} />
+      </div>
+      <h2 id="idea-header-heading" className="mt-2 text-2xl font-extrabold break-words text-slate-900">{idea.title}</h2>
+      <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{idea.summary}</p>
+      <div className="mt-3 grid min-w-0 gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">PIC</p>
+          <div className="mt-1"><PicChips value={idea.picName} /></div>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Target</p>
+          <div className="mt-1">{idea.targetOn ? <DueChip targetOn={idea.targetOn} today={today} active={idea.status === "aktif" && !idea.onHold} /> : <span className="text-sm">—</span>}</div>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Progress</p>
+          <div className="mt-1.5"><ProgressBar value={progressValue(idea)} /></div>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pengusul</p>
+          <p className="mt-1 truncate text-sm" title={idea.proposer.name}>{idea.proposer.name}</p>
+        </div>
+      </div>
+      <details className="mt-2 text-sm">
+        <summary className="cursor-pointer text-xs font-semibold text-[#07569D]">Detail pengusul & penanggung jawab</summary>
+        <div className="mt-3">
+          <ReadList
+            items={[
+              ["Kontak", idea.proposer.contact],
+              ["Organisasi", idea.proposer.organization],
+              ["Catatan pengusul", idea.proposer.notes],
+              ["BD", memberName(idea.bdId, members)],
+              ["Atasan", memberName(idea.atasanId, members)],
+              ["PM", memberName(idea.pmId, members) === "-" ? "Belum ditunjuk" : memberName(idea.pmId, members)],
+            ]}
+          />
+        </div>
+      </details>
+    </section>
+  );
+}
+
 export function IdeaDetailScreen({ id }: { id: string }) {
   const api = getBdpmApi();
   const [version, setVersion] = useState(0);
+  const [tab, setTab] = useState<DetailTab>("ringkasan");
 
   const { state, reload } = useLoad(async (): Promise<ApiResult<{ idea: IdeaDetail; actor: Actor; members: Member[] }>> => {
     const [ideaRes, meRes, membersRes] = await Promise.all([api.getIdea(id), api.me(), api.members()]);
@@ -70,106 +182,99 @@ export function IdeaDetailScreen({ id }: { id: string }) {
   const refresh = () => setVersion((v) => v + 1);
 
   return (
-    <BdpmPage title="Detail ide" back={{ href: "/bdpm/pipeline", label: "Kembali ke pipeline" }}>
+    <BdpmPage title="Detail proyek" back={{ href: "/bdpm/pipeline", label: "Kembali ke pipeline" }}>
       <LoadView state={state} reload={reload}>
         {({ idea, actor, members }) => {
-          const stageIndex = BOARD_STAGES.indexOf(idea.currentStage);
-
+          const showBd = visibleFrom("scqa", idea.currentStage) || !!idea.scqa || visibleFrom("programDoc", idea.currentStage) || !!idea.programDoc;
+          const showPm = visibleFrom("board", idea.currentStage);
           return (
-            <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="flex flex-col gap-4 min-w-0 order-1">
-                <section className="ocard" aria-labelledby="idea-header-heading">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold">{STATUS_LABELS[idea.status]}</span>
-                    <RagBadge rag={idea.rag} />
-                  </div>
-                  <h2 id="idea-header-heading" className="mt-2 text-lg font-bold break-words">
-                    {idea.title}
-                  </h2>
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm">{idea.summary}</p>
-                  <div className="mt-4 border-t border-border pt-3">
-                    <ReadList
-                      items={[
-                        ["Pengusul", idea.proposer.name],
-                        ["Kontak", idea.proposer.contact],
-                        ["Organisasi", idea.proposer.organization],
-                        ["Catatan pengusul", idea.proposer.notes],
-                        ["BD", memberName(idea.bdId, members)],
-                        ["Atasan", memberName(idea.atasanId, members)],
-                        ["PM", memberName(idea.pmId, members) === "-" ? "Belum ditunjuk" : memberName(idea.pmId, members)],
-                      ]}
-                    />
-                  </div>
-                </section>
+            <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+              <div className="flex min-w-0 flex-col gap-5">
+                <ProjectHeader idea={idea} members={members} />
 
+                <div role="tablist" aria-label="Bagian detail proyek" className="flex gap-1 overflow-x-auto rounded-2xl bg-white/70 p-1 shadow-sm ring-1 ring-slate-200">
+                  {TABS.map((t) => (
+                    <button
+                      key={t.key}
+                      role="tab"
+                      type="button"
+                      aria-selected={tab === t.key}
+                      onClick={() => setTab(t.key)}
+                      className={`shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                        tab === t.key ? "bg-[#07569D] text-white shadow" : "text-slate-600 hover:bg-white"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
 
-                <ObjectivePanel idea={idea} onSaved={refresh} />
-                <WorkplanPanel idea={idea} onSaved={refresh} />
-
-                {idea.rejectionNotice ? (
-                  <section className="ocard" aria-labelledby="rejection-heading">
-                    <h2 id="rejection-heading" className="text-sm font-bold text-danger">
-                      Ide tidak dilanjutkan
-                    </h2>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm">{idea.rejectionNotice.body}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Dicatat untuk {idea.rejectionNotice.recipientName} ({idea.rejectionNotice.recipientContact}), belum dikirim.
-                    </p>
-                  </section>
-                ) : null}
+                <div role="tabpanel" className="flex min-w-0 flex-col gap-5">
+                  {tab === "ringkasan" ? (
+                    <>
+                      {idea.rejectionNotice ? (
+                        <section className="ocard" aria-labelledby="rejection-heading">
+                          <h2 id="rejection-heading" className="text-sm font-bold text-danger">Ide tidak dilanjutkan</h2>
+                          <p className="whitespace-pre-wrap break-words text-sm">{idea.rejectionNotice.body}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Dicatat untuk {idea.rejectionNotice.recipientName} ({idea.rejectionNotice.recipientContact}), belum dikirim.
+                          </p>
+                        </section>
+                      ) : null}
+                      <ObjectivePanel idea={idea} onSaved={refresh} />
+                      <WorkplanPanel idea={idea} onSaved={refresh} part="ringkasan" />
+                    </>
+                  ) : null}
+                  {tab === "kerja" ? <WorkplanPanel idea={idea} onSaved={refresh} part="kerja" /> : null}
+                  {tab === "bd" ? (
+                    <>
+                      <InterviewSection idea={idea} actor={actor} members={members} onSaved={refresh} />
+                      {visibleFrom("scqa", idea.currentStage) || idea.scqa ? <ScqaSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
+                      {visibleFrom("programDoc", idea.currentStage) || idea.programDoc ? <ProgramDocSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
+                      {!showBd ? <p className="text-sm text-muted-foreground">SCQA & dokumen program muncul setelah ide lolos saring.</p> : null}
+                    </>
+                  ) : null}
+                  {tab === "pm" ? (
+                    showPm ? (
+                      <>
+                        <BoardSection idea={idea} actor={actor} members={members} onSaved={refresh} />
+                        {visibleFrom("scope", idea.currentStage) ? <ScopeChangeSection idea={idea} actor={actor} onSaved={refresh} /> : null}
+                        {visibleFrom("monitoring", idea.currentStage) ? (
+                          <>
+                            <MonitoringSection idea={idea} actor={actor} members={members} onSaved={refresh} />
+                            <EscalationSection idea={idea} actor={actor} members={members} onSaved={refresh} />
+                          </>
+                        ) : null}
+                        {visibleFrom("closing", idea.currentStage) ? <ClosingSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
+                      </>
+                    ) : (
+                      <section className="ocard">
+                        <p className="text-sm text-muted-foreground">Board, sprint, monitoring & penutupan PM muncul mulai tahap Perencanaan.</p>
+                      </section>
+                    )
+                  ) : null}
+                  {tab === "riwayat" ? <TransitionHistory id={id} version={version} members={members} /> : null}
+                </div>
               </div>
 
-              <aside className="flex flex-col gap-4 min-w-0 order-2 lg:row-span-2 lg:col-start-2 lg:row-start-1">
-                <section className="ocard" aria-labelledby="stage-heading">
-                  <h2 id="stage-heading" className="text-sm font-bold">
-                    Tahap
-                  </h2>
-                  <div className="mt-3">
-                    {idea.status === "tidak_dilanjutkan" ? (
-                      <p className="badge badge-masalah text-xs">Berhenti di {stageTitle(idea.latestTransition?.fromStage ?? "wawancara")}</p>
-                    ) : (
-                      <ol className="flex flex-col gap-2">
-                        {[...BOARD_STAGES, "selesai"].map((st, idx) => {
-                          const isCurrent = st === idea.currentStage;
-                          const isPast = stageIndex > idx;
-                          return (
-                            <li key={st} className={`text-xs ${isCurrent ? "font-bold text-link" : "text-muted-foreground"}`} aria-current={isCurrent ? "step" : undefined}>
-                              {isPast ? "✓ " : ""}
-                              {stageTitle(st as Stage)}
-                            </li>
-                          );
-                        })}
-                      </ol>
-                    )}
-                  </div>
-                </section>
-
+              <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-4 lg:self-start">
                 <section className="ocard" aria-labelledby="actions-heading">
-                  <h2 id="actions-heading" className="text-sm font-bold">
-                    Aksi tahap
-                  </h2>
-                  <div className="mt-3">
+                  <h2 id="actions-heading" className="text-base font-bold">Aksi tahap</h2>
+                  <div className="mt-2">
                     <StageActions idea={idea} onDone={refresh} />
                   </div>
                 </section>
-
-                <TransitionHistory id={id} version={version} members={members} />
+                <section className="ocard" aria-labelledby="stage-heading">
+                  <h2 id="stage-heading" className="text-base font-bold">Lima langkah proyek</h2>
+                  <div className="mt-3">
+                    {idea.status === "tidak_dilanjutkan" ? (
+                      <p className="badge badge-masalah">Berhenti di {stageTitle(idea.latestTransition?.fromStage ?? "wawancara")}</p>
+                    ) : (
+                      <StepRail idea={idea} />
+                    )}
+                  </div>
+                </section>
               </aside>
-
-              <div className="flex flex-col gap-4 min-w-0 order-3 lg:col-start-1">
-                <InterviewSection idea={idea} actor={actor} members={members} onSaved={refresh} />
-                {(visibleFrom("scqa", idea.currentStage) || idea.scqa) ? <ScqaSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
-                {(visibleFrom("programDoc", idea.currentStage) || idea.programDoc) ? <ProgramDocSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
-                {visibleFrom("board", idea.currentStage) ? <BoardSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
-                {visibleFrom("scope", idea.currentStage) ? <ScopeChangeSection idea={idea} actor={actor} onSaved={refresh} /> : null}
-                {visibleFrom("monitoring", idea.currentStage) ? (
-                  <>
-                    <MonitoringSection idea={idea} actor={actor} members={members} onSaved={refresh} />
-                    <EscalationSection idea={idea} actor={actor} members={members} onSaved={refresh} />
-                  </>
-                ) : null}
-                {visibleFrom("closing", idea.currentStage) ? <ClosingSection idea={idea} actor={actor} members={members} onSaved={refresh} /> : null}
-              </div>
             </div>
           );
         }}
