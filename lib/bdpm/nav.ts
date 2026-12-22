@@ -4,6 +4,7 @@ export const BDPM_NAV = [
   { href: "/bdpm/proyek", label: "Proyek" },
   { href: "/bdpm/pipeline", label: "Pipeline" },
   { href: "/bdpm/weekly", label: "Weekly" },
+  { href: "/bdpm/tim", label: "Tim" },
   { href: "/bdpm/ide/baru", label: "Ide baru" },
 ] as const;
 
