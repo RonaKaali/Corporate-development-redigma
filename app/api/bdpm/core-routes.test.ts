@@ -22,6 +22,8 @@ const repo = vi.hoisted(() => ({
   listProposers: vi.fn(),
   listIdeas: vi.fn(),
   listMonthlyCost: vi.fn(),
+  latestWeeklyReports: vi.fn(async () => []),
+  listOpenEscalations: vi.fn(async () => []),
   getIdeaDetail: vi.fn(),
   createIdea: vi.fn(),
   updateIdea: vi.fn(),

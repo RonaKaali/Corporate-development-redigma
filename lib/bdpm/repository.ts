@@ -1,4 +1,5 @@
-import { columns, maybeRow, oneRow, pick, rows, rpcData, toDbRow } from "./db";
+import { columns, maybeRow, oneRow, pick, rows, rpcData, snake, toDbRow } from "./db";
+import { normalizeWorkplan } from "./workplan";
 import type { BdpmDb, Row } from "./db";
 import { BOARD_STAGES } from "./guards";
 import { conflict, forbidden, invalid, notFound } from "./http";
@@ -27,6 +28,9 @@ import type {
   MonthlyCost,
   ProgramDoc,
   ProgramDocInput,
+  ProjectKind,
+  ProjectObjective,
+  ProjectPriority,
   Proposer,
   RagOverrideInput,
   RagView,
@@ -93,7 +97,21 @@ const CLOSING = [
   "signedOffAt",
 ] as const;
 const REJECTION = ["id", "ideaId", "recipientName", "recipientContact", "body", "channel", "createdAt"] as const;
-const IDEA_CORE = "id,title,summary,current_stage,status,bd_id,pm_id,atasan_id,created_at,updated_at";
+const IDEA_BASE = "id,title,summary,current_stage,status,bd_id,pm_id,atasan_id,created_at,updated_at";
+/** Kolom objective & rencana kerja (migrasi 20261222120000_bdpm_objective_workplan.sql). */
+export const OBJECTIVE_KEYS = [
+  "projectKind",
+  "startsOn",
+  "targetOn",
+  "involvedDivisions",
+  "recipientUser",
+  "priority",
+  "onHold",
+  "progressPct",
+  "picName",
+  "workplan",
+] as const;
+const IDEA_CORE = `${IDEA_BASE},${OBJECTIVE_KEYS.map(snake).join(",")}`;
 
 export const CHILDREN = {
   sprints: { table: "sprints", keys: ["id", "name", "startsOn", "endsOn", "goal"], order: "starts_on" },
@@ -151,9 +169,37 @@ function nested(row: Row, key: string): Row {
   return value && typeof value === "object" ? (value as Row) : {};
 }
 
+function dateOrNull(value: unknown): string | null {
+  return typeof value === "string" && value ? value.slice(0, 10) : null;
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+/** Field objective dari baris ide; kolom yang belum ada (migrasi belum jalan) jadi kosong. */
+export function objectiveFrom(row: Row): ProjectObjective {
+  const kinds: readonly ProjectKind[] = ["produk_jualan", "alat_internal", "sistem", "sop"];
+  const priorities: readonly ProjectPriority[] = ["tinggi", "sedang", "rendah"];
+  const progress = row.progress_pct;
+  return {
+    projectKind: kinds.includes(row.project_kind as ProjectKind) ? (row.project_kind as ProjectKind) : null,
+    startsOn: dateOrNull(row.starts_on),
+    targetOn: dateOrNull(row.target_on),
+    involvedDivisions: Array.isArray(row.involved_divisions) ? row.involved_divisions.filter((d): d is string => typeof d === "string") : [],
+    recipientUser: textOrNull(row.recipient_user),
+    priority: priorities.includes(row.priority as ProjectPriority) ? (row.priority as ProjectPriority) : null,
+    onHold: row.on_hold === true,
+    progressPct: typeof progress === "number" && Number.isFinite(progress) ? progress : null,
+    picName: textOrNull(row.pic_name),
+    workplan: normalizeWorkplan(row.workplan),
+  };
+}
+
 function summary(row: Row, rag: RagView | undefined): IdeaSummary {
   return {
     ...ideaContext(row),
+    ...objectiveFrom(row),
     title: str(row, "title"),
     proposerName: str(nested(row, "proposer"), "name"),
     rag: rag?.effective ?? null,
@@ -373,6 +419,10 @@ export async function createIdea(db: BdpmDb, actor: Actor, input: CreateIdeaInpu
     }),
   );
   if (typeof data !== "string") throw notFound();
+  const objective = Object.fromEntries(OBJECTIVE_KEYS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]]));
+  if (Object.keys(objective).length > 0) {
+    await oneRow(db.from("ideas").update(toDbRow(objective)).eq("id", data).select("id").maybeSingle());
+  }
   return data;
 }
 
@@ -646,4 +696,22 @@ export async function signOffClosing(db: BdpmDb, ideaId: string, actor: Actor): 
     await oneRow(db.from("closings").update({ signed_off_by: actor.userId }).eq("idea_id", ideaId).select(columns(CLOSING)).maybeSingle()),
     CLOSING,
   );
+}
+
+/** Weekly report terakhir per ide (untuk halaman Weekly). */
+export async function latestWeeklyReports(db: BdpmDb): Promise<{ ideaId: string; report: WeeklyReport }[]> {
+  const keys = ["ideaId", ...CHILDREN.weeklyReports.keys];
+  const found = await rows(db.from("weekly_reports").select(columns(keys)).order("week_start", { ascending: false }).limit(500));
+  const seen = new Map<string, WeeklyReport>();
+  for (const row of found) {
+    const ideaId = str(row, "idea_id");
+    if (!seen.has(ideaId)) seen.set(ideaId, pick<WeeklyReport>(row, CHILDREN.weeklyReports.keys));
+  }
+  return [...seen.entries()].map(([ideaId, report]) => ({ ideaId, report }));
+}
+
+/** Eskalasi yang masih terbuka (keputusan menunggu atasan). */
+export async function listOpenEscalations(db: BdpmDb): Promise<Escalation[]> {
+  const found = await rows(db.from("escalations").select(columns(ESCALATION)).eq("status", "terbuka").order("created_at", { ascending: true }).limit(200));
+  return found.map((row) => pick<Escalation>(row, ESCALATION));
 }
