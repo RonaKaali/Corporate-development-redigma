@@ -6,13 +6,21 @@ import { BdpmPage, Field, FormError } from "@/components/bdpm/common";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { errorMessage, issueMessage, readErrorMessage } from "@/lib/bdpm/messages";
 import { isOk } from "@/lib/bdpm/api";
-import type { Member, ProjectKind, ProjectPriority } from "@/lib/bdpm/types";
+import type { Member, ProjectKind, ProjectPriority, ProjectWorkplan } from "@/lib/bdpm/types";
+import { emptyWorkplan } from "@/lib/bdpm/workplan";
 import { PRIORITY_LABELS, PROJECT_KIND_LABELS } from "@/lib/bdpm/labels";
 
 
-export function IntakeScreen() {
+/**
+ * Form ide baru. `parentId` diisi bila ide ini permintaan fitur dari proyek lain
+ * (satu proyek = satu objektif; fitur tambahan jadi ide/proyek baru).
+ */
+export function IntakeScreen({ parentId = null }: { parentId?: string | null } = {}) {
   const router = useRouter();
   const api = getBdpmApi();
+  const [ideaSource, setIdeaSource] = useState("");
+  const [ideaReceivedBy, setIdeaReceivedBy] = useState("");
+  const [parentTitle, setParentTitle] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -37,6 +45,17 @@ export function IntakeScreen() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!parentId) return;
+    let alive = true;
+    api.getIdea(parentId).then((res) => {
+      if (!alive || !isOk(res)) return;
+      setParentTitle(res.idea.title);
+      setSummary((prev) => prev || `Permintaan fitur baru dari proyek "${res.idea.title}": `);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [api, parentId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -142,6 +161,7 @@ export function IntakeScreen() {
         priority?: ProjectPriority | null;
         involvedDivisions?: string[];
         recipientUser?: string | null;
+        workplan?: ProjectWorkplan;
         proposer: {
           name: string;
           contact: string;
@@ -170,6 +190,15 @@ export function IntakeScreen() {
       const divisionList = divisions.split(",").map((d) => d.trim()).filter(Boolean);
       if (divisionList.length > 0) payload.involvedDivisions = divisionList;
       if (recipientUser.trim()) payload.recipientUser = recipientUser.trim();
+      // Rencana kerja hanya dikirim bila ada isinya, agar alur lama (API asli) tidak berubah.
+      if (ideaSource.trim() || ideaReceivedBy.trim() || parentId) {
+        payload.workplan = {
+          ...emptyWorkplan(),
+          ideaSource: ideaSource.trim(),
+          ideaReceivedBy: ideaReceivedBy.trim(),
+          parentIdeaId: parentId ?? null,
+        };
+      }
 
       const res = await api.createIdea(payload);
 
@@ -208,6 +237,13 @@ export function IntakeScreen() {
     <BdpmPage title="Ide baru" back={{ href: "/bdpm", label: "Kembali ke dasbor" }}>
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 ocard min-w-0">
         <FormError message={generalError} />
+
+        {parentId ? (
+          <p className="text-sm">
+            Ide turunan dari proyek <span className="font-semibold">{parentTitle ?? parentId}</span>. Fitur tambahan dicatat
+            sebagai ide baru agar proyek asal tetap satu objektif.
+          </p>
+        ) : null}
 
         <Field label="Judul ide" id="title" error={fieldErrors.title ?? null}>
           <input
@@ -301,6 +337,18 @@ export function IntakeScreen() {
               placeholder="Catatan tambahan tentang pengusul..."
             />
           </Field>
+        </div>
+
+        <div className="border-t border-border pt-4 flex flex-col gap-3 min-w-0">
+          <h2 className="text-sm font-bold">Asal ide (opsional)</h2>
+          <div className="grid min-w-0 gap-3 md:grid-cols-2">
+            <Field label="Sumber ide (siapa / dari mana)" id="intake-source">
+              <input id="intake-source" className="field-input" value={ideaSource} onChange={(e) => setIdeaSource(e.target.value)} placeholder="cth. Obrolan ADV saat meeting" />
+            </Field>
+            <Field label="Penerima ide di tim" id="intake-receiver">
+              <input id="intake-receiver" className="field-input" value={ideaReceivedBy} onChange={(e) => setIdeaReceivedBy(e.target.value)} placeholder="cth. Hilal" />
+            </Field>
+          </div>
         </div>
 
         <div className="border-t border-border pt-4 flex flex-col gap-3 min-w-0">

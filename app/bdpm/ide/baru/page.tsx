@@ -5,6 +5,12 @@ export const metadata: Metadata = {
   title: "Ide baru",
 };
 
-export default function Page() {
-  return <IntakeScreen />;
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const dari = (await searchParams).dari;
+  const parentId = typeof dari === "string" && dari.trim() ? dari.trim().slice(0, 200) : null;
+  return <IntakeScreen parentId={parentId} />;
 }
