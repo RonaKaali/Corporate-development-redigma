@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { isOk, type ApiResult } from "@/lib/bdpm/api";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { visibleFrom } from "@/lib/bdpm/permissions";
@@ -21,6 +22,8 @@ import { ScopeChangeSection } from "./pm-scope";
 import { EscalationSection, ClosingSection } from "./pm-closing";
 import { ObjectivePanel } from "./objective-panel";
 import { WorkplanPanel } from "./workplan-panel";
+import { DeleteProjectButton, EditProjectButton, EditProjectForm } from "./project-actions";
+import { canDeleteProject, canEditProject } from "@/lib/bdpm/project-access";
 
 function TransitionHistory({ id, version, members }: { id: string; version: number; members: Member[] }) {
   const api = getBdpmApi();
@@ -114,11 +117,12 @@ function StepRail({ idea }: { idea: IdeaDetail }) {
   );
 }
 
-function ProjectHeader({ idea, members }: { idea: IdeaDetail; members: Member[] }) {
+function ProjectHeader({ idea, members, actions }: { idea: IdeaDetail; members: Member[]; actions?: ReactNode }) {
   const today = todayWib();
   const big = PROJECT_STEPS[stepIndexOf(idea.currentStage)]?.label;
   return (
     <section className="ocard min-w-0" aria-labelledby="idea-header-heading">
+      <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={`badge ${idea.status === "selesai" ? "badge-selesai" : idea.status === "tidak_dilanjutkan" ? "badge-masalah" : "badge-baru"}`}>
           {STATUS_LABELS[idea.status]}
@@ -126,6 +130,8 @@ function ProjectHeader({ idea, members }: { idea: IdeaDetail; members: Member[] 
         {big ? <span className="badge badge-netral">{big === stageTitle(idea.currentStage) ? big : `${big} · ${stageTitle(idea.currentStage)}`}</span> : null}
         {idea.onHold ? <span className="badge badge-masalah">Hold</span> : null}
         <RagBadge rag={idea.rag} />
+      </div>
+      {actions ? <div className="flex flex-wrap items-start gap-2">{actions}</div> : null}
       </div>
       <h2 id="idea-header-heading" className="mt-2 text-2xl font-extrabold break-words text-slate-900">{idea.title}</h2>
       <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{idea.summary}</p>
@@ -166,10 +172,12 @@ function ProjectHeader({ idea, members }: { idea: IdeaDetail; members: Member[] 
   );
 }
 
-export function IdeaDetailScreen({ id }: { id: string }) {
+export function IdeaDetailScreen({ id, startEditing = false }: { id: string; startEditing?: boolean }) {
   const api = getBdpmApi();
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState<DetailTab>("ringkasan");
+  const [editing, setEditing] = useState(startEditing);
+  const router = useRouter();
 
   const { state, reload } = useLoad(async (): Promise<ApiResult<{ idea: IdeaDetail; actor: Actor; members: Member[] }>> => {
     const [ideaRes, meRes, membersRes] = await Promise.all([api.getIdea(id), api.me(), api.members()]);
@@ -182,7 +190,7 @@ export function IdeaDetailScreen({ id }: { id: string }) {
   const refresh = () => setVersion((v) => v + 1);
 
   return (
-    <BdpmPage title="Detail proyek" back={{ href: "/bdpm/pipeline", label: "Kembali ke pipeline" }}>
+    <BdpmPage title="Detail proyek" back={{ href: "/bdpm/proyek", label: "Kembali ke daftar proyek" }}>
       <LoadView state={state} reload={reload}>
         {({ idea, actor, members }) => {
           const showBd = visibleFrom("scqa", idea.currentStage) || !!idea.scqa || visibleFrom("programDoc", idea.currentStage) || !!idea.programDoc;
@@ -190,7 +198,33 @@ export function IdeaDetailScreen({ id }: { id: string }) {
           return (
             <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
               <div className="flex min-w-0 flex-col gap-5">
-                <ProjectHeader idea={idea} members={members} />
+                {editing && canEditProject(idea, actor) ? (
+                  <section className="ocard min-w-0" aria-labelledby="edit-heading">
+                    <h2 id="edit-heading" className="mb-3 text-base font-bold">Edit proyek</h2>
+                    <EditProjectForm
+                      idea={idea}
+                      members={members}
+                      onCancel={() => setEditing(false)}
+                      onSaved={() => {
+                        setEditing(false);
+                        refresh();
+                      }}
+                    />
+                  </section>
+                ) : (
+                  <ProjectHeader
+                    idea={idea}
+                    members={members}
+                    actions={
+                      <>
+                        {canEditProject(idea, actor) ? <EditProjectButton onClick={() => setEditing(true)} /> : null}
+                        {canDeleteProject(actor) ? (
+                          <DeleteProjectButton ideaId={idea.id} title={idea.title} onDeleted={() => router.replace("/bdpm/proyek?dihapus=1")} />
+                        ) : null}
+                      </>
+                    }
+                  />
+                )}
 
                 <div role="tablist" aria-label="Bagian detail proyek" className="flex gap-1 overflow-x-auto rounded-2xl bg-white/70 p-1 shadow-sm ring-1 ring-slate-200">
                   {TABS.map((t) => (
