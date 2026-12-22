@@ -228,3 +228,17 @@ describe("safeNext", () => {
     expect(safeNext("/login")).toBe("/bdpm");
   });
 });
+
+describe("login Google", () => {
+  it("nama sesi dari full_name akun Google", async () => {
+    const { sessionFromUser } = await import("./auth");
+    expect(sessionFromUser({ email: "a@b.c", user_metadata: { full_name: "Ahmad Rona" } }).name).toBe("Ahmad Rona");
+  });
+
+  it("pesan error callback", async () => {
+    const { callbackErrorMessage } = await import("./auth");
+    expect(callbackErrorMessage(null)).toBeNull();
+    expect(callbackErrorMessage("bukan-anggota")).toContain("belum terdaftar");
+    expect(callbackErrorMessage("google-gagal")).toContain("Google");
+  });
+});

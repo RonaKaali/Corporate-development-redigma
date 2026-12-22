@@ -1,6 +1,6 @@
 export type ProxyDecision = "next" | "login";
 
-const PUBLIC_PREFIXES = ["/api/", "/login"];
+const PUBLIC_PREFIXES = ["/api/", "/login", "/auth/"];
 
 export function proxyDecision(pathname: string, userId: string | null): ProxyDecision {
   if (PUBLIC_PREFIXES.some((prefix) => pathname === prefix.replace(/\/$/, "") || pathname.startsWith(prefix))) {

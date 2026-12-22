@@ -48,6 +48,10 @@ export function createMockAuth(
       return makeMockSession(email);
     },
 
+    async signInWithGoogle(): Promise<SignInResult> {
+      return { ok: false, reason: "config" };
+    },
+
     async signIn(email: string, password: string): Promise<SignInResult> {
       const trimmed = email.trim();
       if (!trimmed || !password) {

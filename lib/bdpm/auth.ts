@@ -11,7 +11,9 @@ export function sessionFromUser(user: {
   user_metadata?: Record<string, unknown> | null;
 }): Session {
   const email = user.email ?? "";
-  const metaName = user.user_metadata?.display_name;
+  const meta = user.user_metadata ?? {};
+  // Akun Super App login lewat Google: nama ada di full_name / name.
+  const metaName = [meta.display_name, meta.full_name, meta.name].find((v) => typeof v === "string" && v.trim().length > 0);
   let name = "Pengguna";
 
   if (typeof metaName === "string" && metaName.trim().length > 0) {
@@ -32,6 +34,21 @@ export function safeNext(raw: string | null | undefined): string {
 
 export type SignInFailure = "invalid" | "network" | "config" | "unknown";
 
+/** Pesan untuk ?error= dari /auth/callback. */
+export function callbackErrorMessage(code: string | null): string | null {
+  switch (code) {
+    case null:
+    case "":
+      return null;
+    case "bukan-anggota":
+      return "Akun Google ini belum terdaftar sebagai anggota tim Corporate Development. Minta admin mendaftarkan email kamu.";
+    case "google-gagal":
+      return "Login Google gagal atau dibatalkan. Coba lagi.";
+    default:
+      return "Gagal masuk. Coba lagi.";
+  }
+}
+
 export type SignInResult = { ok: true } | { ok: false; reason: SignInFailure };
 
 export function signInMessage(reason: SignInFailure): string {
@@ -50,6 +67,8 @@ export function signInMessage(reason: SignInFailure): string {
 export interface BdpmAuth {
   getSession(): Promise<Session | null>;
   signIn(email: string, password: string): Promise<SignInResult>;
+  /** Masuk dengan akun Google yang sama dengan Super App; browser dialihkan ke Google. */
+  signInWithGoogle(next: string): Promise<SignInResult>;
   signOut(): Promise<void>;
   onChange(listener: (session: Session | null) => void): () => void;
 }
@@ -73,6 +92,10 @@ export interface SupabaseAuthLike {
         code?: string;
         name?: string;
       } | null;
+    }>;
+    signInWithOAuth?(c: { provider: "google"; options?: { redirectTo?: string } }): Promise<{
+      data: unknown;
+      error: { message?: string } | null;
     }>;
     signOut(): Promise<unknown>;
     onAuthStateChange(
@@ -168,6 +191,18 @@ export function createSupabaseAuth(
       }
     },
 
+    async signInWithGoogle(next: string): Promise<SignInResult> {
+      const client = safeGetClient();
+      if (!client?.auth.signInWithOAuth || typeof window === "undefined") return { ok: false, reason: "config" };
+      try {
+        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext(next))}`;
+        const { error } = await client.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+        return error ? { ok: false, reason: "unknown" } : { ok: true };
+      } catch {
+        return { ok: false, reason: "network" };
+      }
+    },
+
     async signOut() {
       const client = safeGetClient();
       if (!client) return;
@@ -213,6 +248,7 @@ export function createDemoAuth(): BdpmAuth {
   return {
     async getSession() { return session; },
     async signIn() { return { ok: true }; },
+    async signInWithGoogle() { return { ok: true }; },
     async signOut() { /* demo: tidak ada sesi asli yang diakhiri */ },
     onChange() { return () => {}; },
   };
