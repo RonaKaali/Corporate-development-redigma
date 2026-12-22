@@ -26,7 +26,6 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
   const [targetOn, setTargetOn] = useState(idea.targetOn ?? "");
   const [progress, setProgress] = useState(idea.progressPct == null ? "" : String(idea.progressPct));
   const [priority, setPriority] = useState<ProjectPriority | "">(idea.priority ?? "");
-  const [onHold, setOnHold] = useState(idea.onHold ?? false);
   const [divisions, setDivisions] = useState((idea.involvedDivisions ?? []).join(", "));
   const [recipientUser, setRecipientUser] = useState(idea.recipientUser ?? "");
 
@@ -44,7 +43,6 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
         targetOn: targetOn || null,
         progressPct: progress.trim() === "" ? null : Number(progress),
         priority: priority || null,
-        onHold,
         involvedDivisions: divisions.split(",").map((d) => d.trim()).filter(Boolean),
         recipientUser: recipientUser.trim() || null,
       });
@@ -130,10 +128,9 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
               <input id="obj-recipient" className="field-input" value={recipientUser} onChange={(e) => setRecipientUser(e.target.value)} placeholder="cth. Tim sales" />
             </Field>
           </div>
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" checked={onHold} onChange={(e) => setOnHold(e.target.checked)} />
-            Hold / dibukukan (keputusan harus terkomunikasi di weekly)
-          </label>
+          <p className="text-xs text-muted-foreground">
+            Hold / dibukukan diatur di kartu &quot;Keputusan lanjut / hold&quot; (wajib dengan alasan).
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="btn-yellow" disabled={busy}>
               {busy ? "Menyimpan..." : "Simpan objective"}
