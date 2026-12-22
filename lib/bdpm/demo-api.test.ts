@@ -12,13 +12,14 @@ function fakeStorage(): DemoStorage & { data: Map<string, string> } {
 }
 
 describe("demo API lokal", () => {
-  it("dashboard seed berisi 7 proyek Corporate Development dengan PIC/progress yang diketahui", async () => {
+  it("dashboard seed berisi proyek Corporate Development dengan PIC/progress yang diketahui", async () => {
     const api = createDemoApi(fakeStorage());
     const res = await api.dashboard();
     expect(isOk(res)).toBe(true);
     if (!isOk(res)) return;
     expect(res.ideas.map((i) => i.title)).toEqual([
       "Motion Craft", "Pondok Pesantren", "UNISA", "TikTok Ads Scrape", "Susu Kuda", "VITAMI", "THREADS",
+      "Alat rekam meeting",
     ]);
     const byTitle = Object.fromEntries(res.ideas.map((i) => [i.title, i]));
     expect(byTitle["Motion Craft"]).toMatchObject({ picName: "Mojo", progressPct: 80, currentStage: "pelaksanaan", onHold: true });
@@ -111,5 +112,58 @@ describe("demo API lokal", () => {
     expect(isOk(await api.createEscalation(unisa.id, { question: "Keputusan uji?" }))).toBe(true);
     expect(isOk(await api.saveClosing(unisa.id, { handoverNotes: "Serah ke Data IT (contoh)" }))).toBe(true);
     expect(isOk(await api.signOff(unisa.id))).toBe(true);
+  });
+});
+
+describe("demo API: rencana kerja (workplan)", () => {
+  function storage(): DemoStorage & { data: Map<string, string> } {
+    const data = new Map<string, string>();
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } };
+  }
+
+  it("seed Motion Craft punya alur kerja berurutan dan alasan hold", async () => {
+    const api = createDemoApi(storage());
+    const res = await api.getIdea("demo-motion-craft");
+    if (!isOk(res)) throw new Error("gagal");
+    const wp = res.idea.workplan!;
+    expect(wp.steps.map((s) => s.title)).toEqual([
+      "Observasi kompetitor", "Duplikat semua video kompetitor", "Buat web", "UI/UX", "Produk demo", "Penentuan harga",
+    ]);
+    expect(wp.steps.filter((s) => s.done)).toHaveLength(2);
+    expect(wp.holdReason).toContain("UNISA");
+  });
+
+  it("updateIdea menyimpan workplan utuh dan dibaca ulang dari storage yang sama", async () => {
+    const st = storage();
+    const api = createDemoApi(st);
+    const got = await api.getIdea("demo-threads");
+    if (!isOk(got)) throw new Error("gagal");
+    const wp = { ...got.idea.workplan!, objectiveStatement: "Satu objektif saja", budgetRp: 500000 };
+    const saved = await api.updateIdea("demo-threads", { workplan: wp });
+    expect(isOk(saved)).toBe(true);
+    const again = await createDemoApi(st).getIdea("demo-threads");
+    if (!isOk(again)) throw new Error("gagal");
+    expect(again.idea.workplan).toMatchObject({ objectiveStatement: "Satu objektif saja", budgetRp: 500000 });
+  });
+
+  it("data demo lama v1 tetap dipakai, lalu dilengkapi workplan seed dan ide seed baru", async () => {
+    const st = storage();
+    st.setItem("bdpm-demo-v1", JSON.stringify({
+      version: 1, counter: 150,
+      ideas: [{
+        id: "demo-motion-craft", title: "Motion Craft (diubah user)", summary: "x", currentStage: "pelaksanaan",
+        status: "aktif", bdId: "a", pmId: null, atasanId: "a", rag: null, createdAt: "2026-12-18", updatedAt: "2026-12-18",
+        proposer: { id: "p", name: "P", contact: "c", organization: null, notes: null },
+        interviews: [], scqa: null, programDoc: null, transitions: [], sprints: [], backlog: [], tasks: [], risks: [],
+        weeklyReports: [], costEntries: [], scopeChanges: [], escalations: [], closing: {}, ragOverride: null, rejectionNotice: null,
+      }],
+    }));
+    const api = createDemoApi(st);
+    const res = await api.dashboard();
+    if (!isOk(res)) throw new Error("gagal");
+    expect(res.ideas[0].title).toBe("Motion Craft (diubah user)");
+    expect(res.ideas[0].workplan?.steps.length).toBe(6);
+    expect(res.ideas.some((i) => i.title === "Alat rekam meeting")).toBe(true);
+    expect(JSON.parse(st.getItem("bdpm-demo-v1")!).version).toBe(2);
   });
 });

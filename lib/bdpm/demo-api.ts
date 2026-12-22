@@ -1,6 +1,7 @@
 import type { ApiResult, BdpmApi } from "./api";
 import type * as T from "./types";
 import { STAGES } from "./types";
+import { normalizeWorkplan } from "./workplan";
 
 /**
  * API mode demo lokal (NEXT_PUBLIC_BDPM_DEMO=1).
@@ -48,7 +49,7 @@ interface StoredIdea extends T.ProjectObjective {
 }
 
 interface DemoState {
-  version: 1;
+  version: 1 | 2;
   counter: number;
   ideas: StoredIdea[];
 }
@@ -89,14 +90,33 @@ function seedIdea(input: SeedInput): StoredIdea {
     projectKind: null, startsOn: null, targetOn: null, involvedDivisions: [],
     recipientUser: null, priority: null, onHold: false,
     ...input,
+    workplan: normalizeWorkplan(input.workplan),
   };
+}
+
+/** Langkah alur kerja contoh (urutan dari transkrip: observasi kompetitor … penentuan harga). */
+function steps(titles: string[], doneCount: number, doneOn = "2026-12-10"): T.WorkplanStep[] {
+  return titles.map((title, i) => ({ id: `langkah-${i + 1}`, title, done: i < doneCount, doneOn: i < doneCount ? doneOn : null }));
+}
+
+function update(id: string, on: string, note: string, by: string): T.WorkplanUpdate {
+  return { id, on, note, by };
 }
 
 function weekly(id: string, done: string, next: string, blockers: string): T.WeeklyReport {
   return { id, weekStart: "2026-12-14", done, next, blockers, demoable: "Contoh untuk weekly Kamis 12.00–13.00." };
 }
 
-/** Seed 7 proyek Corporate Development. Nama/PIC/progress dari data user; sisanya contoh. */
+/** Ide dari transkrip: alat rekam meeting yang langsung jadi notulen (ide terpisah, belum dikerjakan). */
+const MEETING_RECORDER_SEED: SeedInput = {
+  id: "demo-alat-rekam-meeting", title: "Alat rekam meeting", picName: null, progressPct: null,
+  currentStage: "wawancara", projectKind: "alat_internal", priority: null,
+  involvedDivisions: ["Corporate Development"], recipientUser: null,
+  summary: "Ide dari meeting 17 Des: aplikasi di laptop yang merekam tiap meeting lalu langsung muncul catatannya. Masih di list ide (data contoh mode demo).",
+  workplan: { ...normalizeWorkplan(null), ideaSource: "Meeting Corporate Development 17 Des 2026", ideaReceivedBy: "Corporate Development (contoh)" },
+};
+
+/** Seed proyek Corporate Development. Nama/PIC/progress dari data user; sisanya contoh. */
 function seedState(): DemoState {
   const ideas: StoredIdea[] = [
     seedIdea({
@@ -105,6 +125,22 @@ function seedState(): DemoState {
       startsOn: "2026-11-24", targetOn: "2026-12-31",
       involvedDivisions: ["Corporate Development", "Advertiser (contoh)"], recipientUser: "Tim sales / advertiser (contoh)",
       summary: "Produk motion untuk kebutuhan jualan. Contoh seed demo: proyek ini ditandai Hold agar terlihat di tracker dan weekly (kasus hold yang harus terkomunikasi).",
+      workplan: normalizeWorkplan({
+        ideaSource: "Contoh: obrolan tim Corporate Development", ideaReceivedBy: "Contoh: Mojo",
+        clarity: {
+          objective: "Contoh: website pelatihan motion graphic untuk dijual.",
+          source: "Contoh: pengamatan kompetitor kelas motion online.",
+          provenElsewhere: "Contoh: sudah ada kompetitor yang menjual kelas serupa.",
+          userNeed: "Contoh: fokus jualan, bukan solusi masalah divisi.",
+        },
+        objectiveStatement: "Contoh: menjual kelas motion graphic lewat website sendiri.",
+        budgetRp: 3000000,
+        people: [{ division: "Advertiser", name: "Contoh: (belum ditentukan)" }, { division: "CS", name: "Contoh: (belum ditentukan)" }],
+        steps: steps(["Observasi kompetitor", "Duplikat semua video kompetitor", "Buat web", "UI/UX", "Produk demo", "Penentuan harga"], 2),
+        updates: [update("upd-motion-1", "2026-12-12", "Contoh: duplikat video kompetitor selesai.", "Mojo")],
+        holdReason: "Contoh: sementara fokus UNISA dulu, Motion Craft ditahan.",
+        holdDecidedBy: "Atasan (contoh)", holdSince: "2026-12-15",
+      }),
       weeklyReports: [weekly("wr-motion-1", "Contoh: materi motion utama selesai.", "Contoh: putuskan lanjut atau tetap hold di weekly.", "Contoh: menunggu keputusan prioritas.")],
       escalations: [{
         id: "esc-motion-1", ideaId: "demo-motion-craft",
@@ -127,6 +163,13 @@ function seedState(): DemoState {
       startsOn: "2026-11-17", targetOn: "2026-12-30",
       involvedDivisions: ["Corporate Development", "Data IT (contoh)"], recipientUser: "Pengguna UNISA (contoh)",
       summary: "UNISA WhatsApp Hub (data contoh mode demo); tahap pemantauan 1–2 minggu sebelum tutup/serah maintenance.",
+      workplan: normalizeWorkplan({
+        objectiveStatement: "Contoh: dipakai tim UNISA untuk promosi kampus & info mahasiswa baru.",
+        people: [{ division: "Data IT", name: "Contoh: (penerima maintenance)" }],
+        steps: steps(["Kebutuhan user UNISA", "Bangun aplikasi", "Demo ke user", "Pantau 1–2 minggu"], 3),
+        updates: [update("upd-unisa-1", "2026-12-16", "Contoh: demo ke user selesai, mulai pemantauan.", "Hilal")],
+        handover: { demoToUserOn: "2026-12-14", usedByUser: false, maintenanceToDataIt: false, notes: "Contoh: tunggu laporan pemakaian dari user." },
+      }),
       weeklyReports: [weekly("wr-unisa-1", "Contoh: pemantauan pemakaian berjalan.", "Contoh: siapkan serah terima bila stabil.", "Contoh: menunggu koneksi pihak ketiga.")],
     }),
     seedIdea({
@@ -135,6 +178,15 @@ function seedState(): DemoState {
       startsOn: "2026-11-24", targetOn: "2026-12-29",
       involvedDivisions: ["Corporate Development", "Advertiser (contoh)"], recipientUser: "Advertiser (contoh)",
       summary: "Alat scrape iklan TikTok untuk advertiser (data contoh mode demo).",
+      workplan: normalizeWorkplan({
+        objectiveStatement: "Contoh: advertiser TikTok cukup memantau dari satu dashboard.",
+        people: [{ division: "Advertiser", name: "Contoh: (user penerima)" }],
+        repoUrl: "https://github.com/RonaKaali/Cortex-Dna-Studio",
+        updates: [
+          update("upd-tiktok-1", "2026-12-17", "Contoh: uji akhir data iklan per jam.", "Hilal"),
+          update("upd-tiktok-2", "2026-12-11", "Contoh: sinkron data biaya iklan.", "Hilal"),
+        ],
+      }),
       weeklyReports: [weekly("wr-tiktok-1", "Contoh: hampir selesai, uji akhir.", "Contoh: serahkan ke user penerima.", "Contoh: tidak ada blocker.")],
     }),
     seedIdea({
@@ -150,6 +202,10 @@ function seedState(): DemoState {
       currentStage: "wawancara", projectKind: null, priority: null,
       involvedDivisions: ["Corporate Development"], recipientUser: null,
       summary: "Ide VITAMI masuk list ide; inisiasi/wawancara kelayakan belum selesai (data contoh mode demo).",
+      workplan: normalizeWorkplan({
+        ideaSource: "Contoh: brand VITAMI butuh akun TikTok animasi anak", ideaReceivedBy: "Contoh: Corporate Development",
+        clarity: { objective: "Contoh: naikkan brand awareness VITAMI lewat motion.", source: "", provenElsewhere: "", userNeed: "" },
+      }),
     }),
     seedIdea({
       id: "demo-threads", title: "THREADS", picName: null, progressPct: null,
@@ -158,8 +214,9 @@ function seedState(): DemoState {
       involvedDivisions: ["Corporate Development"], recipientUser: "Tim konten (contoh)",
       summary: "Ide THREADS sedang disaring kelayakannya (data contoh mode demo).",
     }),
+    seedIdea(MEETING_RECORDER_SEED),
   ];
-  return { version: 1, counter: 100, ideas };
+  return { version: 2, counter: 100, ideas };
 }
 
 function clone<T>(value: T): T {
@@ -203,6 +260,7 @@ function summaryOf(idea: StoredIdea): T.IdeaSummary {
     involvedDivisions: [...(idea.involvedDivisions ?? [])], recipientUser: idea.recipientUser ?? null,
     priority: idea.priority ?? null, onHold: idea.onHold ?? false,
     progressPct: idea.progressPct ?? null, picName: idea.picName ?? null,
+    workplan: normalizeWorkplan(idea.workplan),
   };
 }
 
@@ -238,6 +296,23 @@ function lateDaysOf(idea: StoredIdea): number {
   return Math.max(0, Math.round((today - target) / 86400000));
 }
 
+/**
+ * Data demo lama (v1, 18 Des) tetap dipakai: perubahan user dipertahankan,
+ * contoh rencana kerja seed diisi untuk proyek yang belum punya, dan ide seed baru ditambahkan.
+ */
+function upgradeV1(old: DemoState): DemoState {
+  const fresh = seedState();
+  const freshById = new Map(fresh.ideas.map((i) => [i.id, i]));
+  const ideas: StoredIdea[] = old.ideas.map((idea) => ({
+    ...idea,
+    workplan: idea.workplan ? normalizeWorkplan(idea.workplan) : normalizeWorkplan(freshById.get(idea.id)?.workplan),
+  }));
+  for (const seed of fresh.ideas) {
+    if (!ideas.some((i) => i.id === seed.id)) ideas.push(seed);
+  }
+  return { version: 2, counter: old.counter, ideas };
+}
+
 export function createDemoApi(storage: DemoStorage | null = defaultStorage()): BdpmApi {
   let state: DemoState | null = null;
 
@@ -247,8 +322,9 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
       const raw = storage?.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as DemoState;
-        if (parsed && parsed.version === 1 && Array.isArray(parsed.ideas)) {
-          state = parsed;
+        if (parsed && (parsed.version === 1 || parsed.version === 2) && Array.isArray(parsed.ideas)) {
+          state = parsed.version === 1 ? upgradeV1(parsed) : parsed;
+          if (parsed.version === 1) save();
           return state;
         }
       }
@@ -327,6 +403,7 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
         projectKind: input.projectKind ?? null, startsOn: input.startsOn ?? null, targetOn: input.targetOn ?? null,
         involvedDivisions: input.involvedDivisions ?? [], recipientUser: input.recipientUser ?? null,
         priority: input.priority ?? null, onHold: input.onHold ?? false,
+        workplan: normalizeWorkplan(input.workplan),
       });
       load().ideas.unshift(idea);
       save();
@@ -354,6 +431,7 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
         idea.progressPct = input.progressPct == null ? null : Math.min(100, Math.max(0, input.progressPct));
       }
       if (input.picName !== undefined) idea.picName = input.picName;
+      if (input.workplan !== undefined) idea.workplan = normalizeWorkplan(input.workplan);
       touch(idea);
       return ok({ idea: detailOf(idea) });
     },
