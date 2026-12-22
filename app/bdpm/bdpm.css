@@ -949,4 +949,10 @@ input[type="checkbox"] {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+/* Sorotan kartu yang dibuka dari tombol "Perlu tindakan" */
+.focus-flash {
+  box-shadow: 0 0 0 3px #fec701, 0 10px 30px rgba(254, 199, 1, 0.25);
+  transition: box-shadow 0.4s;
+}
 }

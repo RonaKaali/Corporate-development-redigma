@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { isOk, type ApiResult } from "@/lib/bdpm/api";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { visibleFrom } from "@/lib/bdpm/permissions";
 import { BOARD_STAGES, DECISION_LABELS, ROLE_LABELS, STATUS_LABELS, stageTitle } from "@/lib/bdpm/labels";
 import { PROJECT_STEPS, progressValue } from "@/lib/bdpm/tracker";
-import { stepIndexOf } from "@/lib/bdpm/ops";
+import { stepIndexOf, type DetailTabKey } from "@/lib/bdpm/ops";
 import { todayWib } from "@/lib/bdpm/workplan";
 import { DueChip, PicChips, ProgressBar } from "./ui-bits";
 import type { Actor, IdeaDetail, Member, Stage } from "@/lib/bdpm/types";
@@ -62,7 +62,7 @@ function TransitionHistory({ id, version, members }: { id: string; version: numb
   );
 }
 
-type DetailTab = "ringkasan" | "kerja" | "bd" | "pm" | "riwayat";
+type DetailTab = DetailTabKey;
 
 const TABS: { key: DetailTab; label: string }[] = [
   { key: "ringkasan", label: "Ringkasan" },
@@ -172,10 +172,22 @@ function ProjectHeader({ idea, members, actions }: { idea: IdeaDetail; members: 
   );
 }
 
-export function IdeaDetailScreen({ id, startEditing = false }: { id: string; startEditing?: boolean }) {
+export function IdeaDetailScreen({
+  id,
+  startEditing = false,
+  initialTab = "ringkasan",
+  focusId,
+}: {
+  id: string;
+  startEditing?: boolean;
+  initialTab?: DetailTab;
+  /** id judul kartu yang langsung disorot (dari tombol "Perlu tindakan"). */
+  focusId?: string;
+}) {
   const api = getBdpmApi();
   const [version, setVersion] = useState(0);
-  const [tab, setTab] = useState<DetailTab>("ringkasan");
+  const [tab, setTab] = useState<DetailTab>(initialTab);
+  const focused = useRef(false);
   const [editing, setEditing] = useState(startEditing);
   const router = useRouter();
 
@@ -188,6 +200,22 @@ export function IdeaDetailScreen({ id, startEditing = false }: { id: string; sta
   }, `${id}-${version}`);
 
   const refresh = () => setVersion((v) => v + 1);
+
+  // Tombol tindakan dashboard: gulir ke kartu yang dimaksud lalu sorot sebentar.
+  const loaded = state.kind === "ok";
+  useEffect(() => {
+    if (!loaded || !focusId || focused.current) return;
+    focused.current = true;
+    const timer = window.setTimeout(() => {
+      const heading = document.getElementById(focusId);
+      const card = heading?.closest("section") ?? heading;
+      if (!card) return;
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+      card.classList.add("focus-flash");
+      window.setTimeout(() => card.classList.remove("focus-flash"), 2600);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [loaded, focusId]);
 
   return (
     <BdpmPage title="Detail proyek" back={{ href: "/bdpm/proyek", label: "Kembali ke daftar proyek" }}>

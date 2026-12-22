@@ -12,7 +12,9 @@ import { AlertIcon, CalendarIcon, PlusIcon, UsersIcon, picColor } from "@/compon
 import { getBdpmApi } from "@/lib/bdpm/source";
 import type { DashboardResponse, IdeaSummary } from "@/lib/bdpm/types";
 import { PROJECT_STEPS, formatTanggalId, progressValue } from "@/lib/bdpm/tracker";
-import { attentionItems, groupAttention, picWorkload, stepIndexOf, type AttentionItem } from "@/lib/bdpm/ops";
+import { actionHref, attentionActions, attentionItems, groupAttention, picWorkload, stepIndexOf, type AttentionItem } from "@/lib/bdpm/ops";
+import { personHref } from "@/lib/bdpm/people";
+import { QuickUpdateDialog } from "@/components/bdpm/quick-update-dialog";
 import { nextWeeklyMeeting, todayWib } from "@/lib/bdpm/workplan";
 
 function greeting(now = new Date()): string {
@@ -101,8 +103,9 @@ function StepStrip({ ideas, step, onPick }: { ideas: IdeaSummary[]; step: number
   );
 }
 
-function AttentionCard({ items }: { items: AttentionItem[] }) {
+function AttentionCard({ items, ideas, onChanged }: { items: AttentionItem[]; ideas: IdeaSummary[]; onChanged: () => void }) {
   const [all, setAll] = useState(false);
+  const [updating, setUpdating] = useState<IdeaSummary | null>(null);
   const rows = groupAttention(items);
   const shown = all ? rows : rows.slice(0, 6);
   return (
@@ -122,11 +125,31 @@ function AttentionCard({ items }: { items: AttentionItem[] }) {
             <li key={row.ideaId} className="flex min-w-0 items-start gap-3 py-2.5">
               <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${row.severity === "tinggi" ? "bg-red-500" : "bg-amber-400"}`} aria-hidden />
               <span className="min-w-0 flex-1">
-                <Link href={`/bdpm/proyek/${row.ideaId}`} className="link text-sm">{row.title}</Link>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link href={`/bdpm/proyek/${row.ideaId}`} className="link text-sm">{row.title}</Link>
+                  <span className={`badge ${row.severity === "tinggi" ? "badge-masalah" : "badge-proses"}`}>
+                    {row.severity === "tinggi" ? "Mendesak" : "Perhatikan"}
+                  </span>
+                </span>
                 <span className="block text-xs text-muted-foreground">{row.labels.join(" · ")}</span>
-              </span>
-              <span className={`badge ${row.severity === "tinggi" ? "badge-masalah" : "badge-proses"}`}>
-                {row.severity === "tinggi" ? "Mendesak" : "Perhatikan"}
+                <span className="mt-2 flex flex-wrap gap-1.5">
+                  {attentionActions(row.kinds).map((action) =>
+                    action.kind === "quick_update" ? (
+                      <button
+                        key={action.label}
+                        type="button"
+                        className="btn-line"
+                        onClick={() => setUpdating(ideas.find((i) => i.id === row.ideaId) ?? null)}
+                      >
+                        ✍️ {action.label}
+                      </button>
+                    ) : (
+                      <Link key={action.label} href={actionHref(row.ideaId, action)} className="btn-line">
+                        {action.label} →
+                      </Link>
+                    ),
+                  )}
+                </span>
               </span>
             </li>
           ))}
@@ -137,6 +160,16 @@ function AttentionCard({ items }: { items: AttentionItem[] }) {
           {all ? "Ringkas" : `Lihat semua (${rows.length})`}
         </button>
       ) : null}
+      {updating ? (
+        <QuickUpdateDialog
+          idea={updating}
+          onClose={() => setUpdating(null)}
+          onSaved={() => {
+            setUpdating(null);
+            onChanged();
+          }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -146,10 +179,13 @@ function WorkloadCard({ ideas, today }: { ideas: IdeaSummary[]; today: string })
   const max = Math.max(1, ...rows.map((r) => r.active + r.hold));
   return (
     <section className="ocard min-w-0" aria-labelledby="beban">
-      <h2 id="beban" className="flex items-center gap-2 text-base font-bold">
-        <span className="grid h-8 w-8 place-items-center rounded-xl bg-sky-50 text-[#07569D]"><UsersIcon className="h-4 w-4" /></span>
-        Beban kerja PIC
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="beban" className="flex items-center gap-2 text-base font-bold">
+          <span className="grid h-8 w-8 place-items-center rounded-xl bg-sky-50 text-[#07569D]"><UsersIcon className="h-4 w-4" /></span>
+          Beban kerja PIC
+        </h2>
+        <Link href="/bdpm/tim" className="link text-xs">Semua tim →</Link>
+      </div>
       {rows.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">Belum ada PIC di proyek aktif.</p>
       ) : (
@@ -159,12 +195,12 @@ function WorkloadCard({ ideas, today }: { ideas: IdeaSummary[]; today: string })
             return (
               <li key={r.name} className="min-w-0">
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="flex items-center gap-2 font-semibold">
+                  <Link href={personHref(r.name)} className="flex items-center gap-2 font-semibold text-slate-900 hover:text-[#07569D]">
                     <span className="grid h-7 w-7 place-items-center rounded-full text-[11px] font-bold" style={{ background: c.bg, color: c.fg }}>
                       {r.name.slice(0, 2).toUpperCase()}
                     </span>
                     {r.name}
-                  </span>
+                  </Link>
                   <span className="text-xs text-muted-foreground">
                     {r.active} jalan{r.hold ? ` · ${r.hold} hold` : ""}{r.stale ? ` · ${r.stale} perlu update` : ""}
                   </span>
@@ -173,7 +209,12 @@ function WorkloadCard({ ideas, today }: { ideas: IdeaSummary[]; today: string })
                   <span className="bg-[#07569D]" style={{ width: `${(r.active / max) * 100}%` }} />
                   <span className="bg-red-300" style={{ width: `${(r.hold / max) * 100}%` }} />
                 </div>
-                {r.avgProgress != null ? <p className="mt-1 text-[11px] text-muted-foreground">Rata-rata progress {r.avgProgress}%</p> : null}
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-muted-foreground">
+                    {r.avgProgress != null ? `Rata-rata progress ${r.avgProgress}%` : "Progress belum diisi"}
+                  </p>
+                  <Link href={personHref(r.name)} className="link text-[11.5px]">Info selengkapnya →</Link>
+                </div>
               </li>
             );
           })}
@@ -222,7 +263,7 @@ export function DashboardScreen() {
               <Hero data={data} attention={attention} today={today} />
               <StepStrip ideas={data.ideas} step={step} onPick={pickStep} />
               <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                <AttentionCard items={attention} />
+                <AttentionCard items={attention} ideas={data.ideas} onChanged={loadState.reload} />
                 <WorkloadCard ideas={data.ideas} today={today} />
               </div>
               <TimelineCard ideas={data.ideas} today={today} />
