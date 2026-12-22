@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BrandLogo } from "@/components/bdpm/brand-logo";
+import Image from "next/image";
 import { DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon, WeeklyIcon } from "@/components/bdpm/nav-icons";
 import { DEMO_BANNER_TEXT, isDemoMode } from "@/lib/bdpm/demo-mode";
 import { getBdpmAuth, type Session } from "@/lib/bdpm/auth";
@@ -50,7 +50,16 @@ export function BdpmShell({ session, children }: { session: Session; children: R
     <div className="app-stage">
       <div className="app-device">
         <aside className="side-nav" aria-label="Utama">
-          <BrandLogo className="side-logo" />
+          <div className="side-brand">
+            <span className="side-brand-mark">
+              <Image src="/brand/logomark-blue.png" width={270} height={283} alt="" priority />
+            </span>
+            <span className="side-brand-text">
+              <Image src="/brand/wordmark-white-yellow.png" width={270} height={74} alt="Re.digma" priority />
+              <span>Corporate Development</span>
+            </span>
+          </div>
+          <p className="side-section">Tracker proyek</p>
           <nav className="side-menu">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -61,6 +70,7 @@ export function BdpmShell({ session, children }: { session: Session; children: R
                   href={item.href}
                   className="side-link"
                   aria-current={current ? "page" : undefined}
+                  title={item.label}
                 >
                   <span className="nav-ico">
                     <Icon />
@@ -70,38 +80,36 @@ export function BdpmShell({ session, children }: { session: Session; children: R
               );
             })}
           </nav>
-          <div className="mt-auto px-3 pb-4 text-xs">
-            <div className="hidden lg:block mb-2">
-              <p className="font-semibold truncate" title={session.name}>{session.name}</p>
-              <p className="text-muted-foreground truncate" title={session.identifier}>{session.identifier}</p>
+          <div className="side-foot">
+            <div className="side-user">
+              <p className="truncate text-[13px] font-semibold text-white" title={session.name}>{session.name}</p>
+              <p className="truncate text-[11px] text-[oklch(70%_0.015_250)]" title={session.identifier}>{session.identifier}</p>
             </div>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="btn-yellow w-full flex items-center justify-center gap-2"
-              aria-label={SIGN_OUT_LABEL}
-            >
-              <LogoutIcon className="w-5 h-5" />
+            <button type="button" onClick={handleSignOut} className="side-logout" aria-label={SIGN_OUT_LABEL}>
+              <LogoutIcon className="h-4 w-4" />
               <span className="hidden lg:inline">{SIGN_OUT_LABEL}</span>
             </button>
           </div>
         </aside>
 
         <div className="app-column">
-          <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 md:hidden">
-            <BrandLogo className="!justify-start" />
-            <button type="button" onClick={handleSignOut} className="link text-sm font-medium">
+          <header className="mobile-top flex items-center justify-between gap-3 px-4 py-2.5 md:hidden">
+            <span className="flex items-center gap-2">
+              <Image src="/brand/wordmark-white-yellow.png" width={270} height={74} alt="Re.digma" className="h-5 w-auto" priority />
+              <span className="text-[11px] font-semibold text-[oklch(75%_0.02_250)]">Corporate Development</span>
+            </span>
+            <button type="button" onClick={handleSignOut} className="text-sm font-semibold text-white">
               {SIGN_OUT_LABEL}
             </button>
           </header>
-          
+
           {isDemoMode() ? (
-            <div className="border-b border-border bg-muted px-4 py-2 text-center text-xs font-semibold" role="status">
-              {DEMO_BANNER_TEXT}
+            <div className="flex justify-center px-4 pt-3" role="status">
+              <span className="demo-pill">● {DEMO_BANNER_TEXT}</span>
             </div>
           ) : null}
           <div className="app-scroll">{children}</div>
-          
+
           <nav className="bottom-nav" aria-label="Utama">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;

@@ -157,7 +157,7 @@ export function QuickForm({
 /** Read-only label/value list. Empty values show "-". Long text wraps. */
 export function ReadList({ items }: { items: [string, string | number | null | undefined][] }) {
   return (
-    <dl className="grid min-w-0 gap-2 text-sm">
+    <dl className="grid min-w-0 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
       {items.map(([label, value]) => (
         <div key={label} className="min-w-0">
           <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>

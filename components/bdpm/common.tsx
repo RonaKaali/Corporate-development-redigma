@@ -14,9 +14,13 @@ export function BdpmPage({
   title,
   children,
   back,
+  subtitle,
+  actions,
 }: {
   title: string;
   back?: { href: string; label: string };
+  subtitle?: ReactNode;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const session = useSessionGate();
@@ -27,14 +31,22 @@ export function BdpmPage({
 
   return (
     <BdpmShell session={session}>
-      <div className="page-canvas min-w-0 px-4 pt-4 pb-8">
-        {back ? (
-          <Link href={back.href} className="link self-start">
-            ← {back.label}
-          </Link>
-        ) : null}
-        <h1 className="text-[22px] font-extrabold break-words">{title}</h1>
-        <div className="mt-4 flex min-w-0 flex-col gap-4">{children}</div>
+      <div className="page-canvas min-w-0 px-4 pt-5 pb-10 md:px-8 md:pt-7">
+        <header className="flex min-w-0 flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            {back ? (
+              <Link href={back.href} className="link mb-1 text-[13px]">
+                ← {back.label}
+              </Link>
+            ) : (
+              <p className="page-eyebrow">Corporate Development</p>
+            )}
+            <h1 className="page-title break-words">{title}</h1>
+            {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
+          </div>
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        </header>
+        <div className="mt-5 flex min-w-0 flex-col gap-5">{children}</div>
       </div>
     </BdpmShell>
   );

@@ -1,20 +1,22 @@
-/* BD/PM tracker styles (light theme only). Self-contained: tokens + component classes. */
+/* BD/PM tracker — gaya Redigma Super App (light only).
+   Kanvas abu sejuk #e9edf3, kartu putih "mengambang" rounded-3xl, sidebar navy,
+   aksen biru brand #07569D + kuning #FEC701, Funnel Display untuk judul, Roboto untuk teks. */
 @import "tailwindcss";
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --background: #f1f5f9;
-  --foreground: #0f172a;
+  --background: #e9edf3;
+  --foreground: #1a1a1a;
   --card: #ffffff;
   --surface: #ffffff;
   --primary: #07569d;
   --primary-foreground: #ffffff;
-  --accent: #ffc700;
+  --accent: #fec701;
   --accent-foreground: #0f172a;
-  --muted: #eef2f6;
+  --muted: #f1f5f9;
   --muted-foreground: #64748b;
-  --border: #e2e8f0;
+  --border: #e5e7eb;
   --ring: #07569d;
   --danger: #dc2626;
   --danger-foreground: #b91c1c;
@@ -22,23 +24,10 @@
   --danger-border: #fecaca;
   --link: #07569d;
   --nav: #ffffff;
-  --nav-active: #07569d;
-  --nav-active-bg: rgba(7, 86, 157, 0.12);
-  --nav-muted: #64748b;
   --input: #ffffff;
-  --input-border: #cbd5e1;
-  --count-amber: #b45309;
-  --count-green: #15803d;
-  --count-red: #dc2626;
-  --qa-icon-bg: rgba(7, 86, 157, 0.1);
-  --qa-icon-fg: #07569d;
-  --chip-active-bg: #07569d;
-  --chip-active-fg: #ffffff;
-  --chip-active-count-bg: rgba(255, 255, 255, 0.2);
-  --chip-count-bg: rgba(7, 86, 157, 0.1);
-  --chip-count-fg: #07569d;
-  --skel-a: #e2e8f0;
-  --skel-b: #f8fafc;
+  --input-border: #e5e7eb;
+  --skel-a: #dfe4ec;
+  --skel-b: #f1f4f8;
 }
 
 @theme inline {
@@ -60,9 +49,12 @@
   --color-link: var(--link);
   --color-nav: var(--nav);
   --color-input: var(--input);
-  --font-sans: var(--font-funnel), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-roboto), Roboto, system-ui, sans-serif;
+  --font-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
 }
 
+/* Semua kelas komponen di layer components supaya utility Tailwind (p-3, gap-1, h-…) tetap bisa menimpanya. */
+@layer components {
 html,
 body {
   min-height: 100%;
@@ -70,14 +62,25 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font-family: inherit;
 }
 
-.app-stage {
-  min-height: 100dvh;
+/* Judul & angka besar pakai Funnel Display, seperti Super App */
+:is(h1, h2, h3, h4),
+.app-column :is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) {
+  font-family: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
 }
 
+/* Scrollbar tipis & samar (Super App menyembunyikannya; di sini tetap ada agar kanban bisa digeser jelas) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c7cfdb transparent;
+}
+
+/* ── Kerangka ─────────────────────────────────────────────── */
+.app-stage,
 .app-device {
   min-height: 100dvh;
 }
@@ -108,23 +111,29 @@ textarea {
   flex-direction: column;
 }
 
+.page-canvas {
+  width: min(1320px, 100%);
+  align-self: center;
+}
+
+/* ── Sidebar navy (sama dengan .sidebar-shell Super App) ─────── */
 .side-nav {
   display: none;
 }
 
 @media (min-width: 768px) {
-.app-device {
+  .app-device {
     display: flex;
     flex-direction: row;
     align-items: stretch;
   }
 
-.app-column {
+  .app-column {
     min-width: 0;
     flex: 1;
   }
 
-.side-nav {
+  .side-nav {
     display: flex;
     width: 76px;
     height: 100dvh;
@@ -132,191 +141,450 @@ textarea {
     overflow-y: auto;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    border-right: 1px solid var(--border);
-    background: var(--nav);
-    padding: 12px 8px 16px;
+    gap: 6px;
+    background: linear-gradient(180deg, oklch(23% 0.05 253) 0%, oklch(15% 0.045 258) 60%, oklch(12% 0.04 260) 100%);
+    border-right: 1px solid oklch(10% 0.02 260);
+    box-shadow: 2px 0 18px oklch(15% 0.03 260 / 0.25);
+    padding: 14px 10px 16px;
+    color: oklch(90% 0.01 250);
   }
 
-.side-mark {
+  .side-brand {
     display: flex;
-    width: 44px;
-    height: 44px;
+    width: 100%;
     align-items: center;
     justify-content: center;
+    gap: 10px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+    padding: 4px 4px 14px;
+    margin-bottom: 6px;
   }
 
-.side-mark img {
-    width: 36px;
-    height: 36px;
+  .side-brand-mark {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
   }
 
-.side-logo {
+  .side-brand-mark img {
+    width: 22px;
+    height: auto;
+  }
+
+  .side-brand-text {
     display: none;
   }
 
-.side-menu {
+  .side-section {
+    display: none;
+  }
+
+  .side-menu {
     display: flex;
     width: 100%;
     flex: 1;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
-.side-link {
+  .side-link {
+    position: relative;
     display: flex;
-    min-height: 48px;
-    flex-direction: column;
+    min-height: 44px;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 10px;
     border-radius: 12px;
-    color: var(--nav-muted);
-    font-size: 12px;
-    font-weight: 700;
+    color: oklch(78% 0.015 250);
+    font-size: 13px;
+    font-weight: 600;
     text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
 
-.side-link[aria-current="page"] {
-    color: var(--nav-active);
-    background: var(--nav-active-bg);
+  .side-link:hover {
+    background: rgb(255 255 255 / 0.06);
+    color: #fff;
+  }
+
+  .side-link .nav-ico {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 9px;
+    background: rgb(255 255 255 / 0.06);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+    color: #fff;
+  }
+
+  .side-link .nav-ico svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .side-link[aria-current="page"] {
+    background: linear-gradient(90deg, #07569d, oklch(40% 0.09 255));
+    box-shadow: 0 3px 10px oklch(20% 0.05 250 / 0.35);
+    color: #fff;
+  }
+
+  .side-link[aria-current="page"] .nav-ico {
+    background: rgb(255 255 255 / 0.16);
+  }
+
+  .side-foot {
+    width: 100%;
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+    padding-top: 10px;
+  }
+
+  .side-user {
+    display: none;
+  }
+
+  .side-logout {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: oklch(70% 0.015 250);
+    padding: 9px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .side-logout:hover {
+    background: rgb(255 255 255 / 0.06);
+    color: #fff;
   }
 }
 
 @media (min-width: 1024px) {
-.side-nav {
-    width: 240px;
+  .side-nav {
+    width: 244px;
     align-items: stretch;
-    padding: 20px 14px 16px;
+    padding: 14px 12px 16px;
   }
 
-.side-mark {
-    display: none;
-  }
-
-.side-logo {
-    display: flex;
+  .side-brand {
     justify-content: flex-start;
-    margin: 4px 8px 12px;
+    padding: 4px 8px 14px;
   }
 
-.side-logo img {
-    height: 36px;
+  .side-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+
+  .side-brand-text img {
+    height: 22px;
     width: auto;
   }
 
-.side-link {
-    flex-direction: row;
+  .side-brand-text span {
+    margin-top: 3px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: oklch(70% 0.02 250);
+  }
+
+  .side-section {
+    display: block;
+    padding: 10px 10px 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: oklch(60% 0.02 250);
+  }
+
+  .side-link {
     justify-content: flex-start;
-    gap: 10px;
-    padding: 0 10px;
+    padding: 0 8px;
   }
 
-.page-canvas {
-    width: min(1280px, 100%);
-    align-self: center;
+  .side-user {
+    display: block;
+    margin: 0 6px 8px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.06);
+    padding: 10px 12px;
   }
 
-.chip-row {
-    flex-wrap: wrap;
-    overflow: visible;
+  .side-logout {
+    justify-content: flex-start;
+    padding-left: 14px;
   }
 }
 
-.logo-for-dark {
-  display: none;
+/* ── Header halaman ───────────────────────────────────────── */
+.page-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
 }
 
+.page-title {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #0f172a;
+}
+
+/* ── Kartu (rounded-3xl putih ala Super App) ─────────────── */
+.ocard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--card);
+  padding: 20px;
+  box-shadow:
+    0 1px 3px rgba(16, 24, 40, 0.08),
+    0 8px 20px -4px rgba(16, 24, 40, 0.12);
+  transition: box-shadow 0.2s ease;
+}
+
+a.ocard:hover,
+button.ocard:hover {
+  box-shadow:
+    0 2px 6px rgba(16, 24, 40, 0.1),
+    0 14px 28px -6px rgba(16, 24, 40, 0.16);
+}
+
+/* Kartu kecil di dalam kartu / kanban */
+.icard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #fff;
+  padding: 12px;
+  box-shadow:
+    0 1px 3px rgba(16, 24, 40, 0.06),
+    0 4px 12px -2px rgba(16, 24, 40, 0.08);
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+a.icard:hover {
+  box-shadow:
+    0 2px 6px rgba(16, 24, 40, 0.1),
+    0 10px 22px -6px rgba(16, 24, 40, 0.16);
+  transform: translateY(-1px);
+}
+
+/* Hero gradien biru brand (HeroPanel Super App) */
+.hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 24px;
+  color: #fff;
+  background: linear-gradient(120deg, #063e72 0%, #07569d 45%, #1a73e8 100%);
+  box-shadow: 0 10px 30px -10px rgba(7, 86, 157, 0.55);
+}
+
+.hero::before,
+.hero::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: 999px;
+  filter: blur(48px);
+}
+
+.hero::before {
+  right: -80px;
+  top: -96px;
+  width: 288px;
+  height: 288px;
+  background: rgba(254, 199, 1, 0.22);
+}
+
+.hero::after {
+  bottom: -96px;
+  left: 33%;
+  width: 256px;
+  height: 256px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hero > * {
+  position: relative;
+}
+
+/* Kotak angka KPI */
+.stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.12);
+  padding: 12px 14px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+/* ── Form ─────────────────────────────────────────────────── */
 .field-label {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
   color: #334155;
 }
 
 .field-input {
+  display: block;
   width: 100%;
-  height: 52px;
-  border-radius: 14px;
-  border: 1.5px solid var(--input-border);
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--input-border);
   background: var(--input);
   color: var(--foreground);
-  padding: 0 16px;
-  font-size: 16px;
-  font-weight: 500;
+  padding: 0 14px;
+  font-size: 14px;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+textarea.field-input {
+  height: auto;
+  min-height: 76px;
+  padding: 10px 14px;
+  line-height: 1.45;
+}
+
+select.field-input {
+  appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.95rem center;
+  background-size: 0.9rem;
+  padding-right: 2.5rem;
 }
 
 .field-input::placeholder {
-  color: var(--muted-foreground);
-  font-weight: 400;
+  color: #9ca3af;
 }
 
+.field-input:focus,
 .field-input:focus-visible {
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent);
+  box-shadow: 0 0 0 3px rgba(7, 86, 157, 0.15);
 }
 
 .field-input[aria-invalid="true"] {
   border-color: #dc2626;
 }
 
-.btn-yellow {
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #07569d;
+}
+
+/* ── Tombol ───────────────────────────────────────────────── */
+/* .btn-yellow = tombol utama (nama lama dipertahankan); tampil biru brand seperti Super App */
+.btn-yellow,
+.btn-primary {
   display: inline-flex;
-  min-height: 48px;
+  min-height: 40px;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   border: none;
-  border-radius: 14px;
-  background: #ffc700;
-  color: #0f172a;
-  padding: 0 24px;
-  font-size: 16px;
-  font-weight: 700;
+  border-radius: 12px;
+  background: #07569d;
+  color: #fff;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px rgba(7, 86, 157, 0.3);
   cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  text-decoration: none;
 }
 
-.btn-yellow:hover {
-  background: #e6b300;
+.btn-yellow:hover,
+.btn-primary:hover {
+  background: #064a87;
+  box-shadow: 0 4px 14px rgba(7, 86, 157, 0.4);
 }
 
-.btn-yellow:active {
+.btn-yellow:active,
+.btn-primary:active {
   transform: translateY(1px);
 }
 
-.btn-yellow:focus-visible {
+.btn-yellow:focus-visible,
+.btn-primary:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-.btn-yellow:disabled {
+.btn-yellow:disabled,
+.btn-primary:disabled {
   cursor: default;
   transform: none;
-  opacity: 0.92;
+  opacity: 0.6;
+  box-shadow: none;
 }
 
 .btn-yellow.btn-lg {
-  height: 52px;
+  height: 48px;
   width: 100%;
-  font-size: 17px;
+  font-size: 15px;
 }
 
 .btn-yellow.btn-block {
   width: 100%;
-  height: 48px;
+  height: 44px;
+}
+
+/* Tombol aksen kuning (CTA "Ide baru") */
+.btn-accent {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   border-radius: 12px;
-  font-size: 15px;
+  background: #fec701;
+  color: #0f172a;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(254, 199, 1, 0.35);
+}
+
+.btn-accent:hover {
+  background: #f5b800;
 }
 
 .spinner {
-  width: 22px;
-  height: 22px;
-  border: 3px solid rgba(15, 23, 42, 0.2);
-  border-top-color: #0f172a;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -329,38 +597,44 @@ textarea {
   border-radius: 12px;
   background: var(--danger-bg);
   color: var(--danger-foreground);
-  padding: 12px 14px;
-  font-size: 14px;
+  padding: 10px 14px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.4;
 }
 
 .link {
   display: inline-flex;
-  min-height: 44px;
   align-items: center;
   border: none;
   background: none;
   color: var(--link);
-  font-size: 14px;
+  font-size: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
+.link:hover {
+  text-decoration: underline;
+}
+
+/* ── Badge (pill kecil ala Super App) ─────────────────────── */
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   border-radius: 999px;
-  padding: 4px 8px;
+  padding: 2px 9px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.6;
   white-space: nowrap;
 }
 
 .badge-baru {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #e0f2fe;
+  color: #0369a1;
 }
 
 .badge-proses {
@@ -383,9 +657,15 @@ textarea {
   color: #b91c1c;
 }
 
+.badge-netral {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+/* ── Chip / tombol sekunder ───────────────────────────────── */
 .chip-row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -395,7 +675,7 @@ textarea {
 }
 
 @media (min-width: 1024px) {
-.chip-row {
+  .chip-row {
     flex-wrap: wrap;
     overflow: visible;
   }
@@ -403,24 +683,36 @@ textarea {
 
 .chip {
   display: inline-flex;
-  height: 44px;
+  min-height: 34px;
   flex-shrink: 0;
   align-items: center;
   gap: 6px;
-  border: 1.5px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
   padding: 0 12px;
   font-size: 13px;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .chip .n {
   border-radius: 999px;
-  background: var(--chip-count-bg);
-  color: var(--chip-count-fg);
+  background: rgba(7, 86, 157, 0.1);
+  color: #07569d;
   padding: 1px 6px;
   font-size: 10px;
   font-weight: 700;
@@ -428,39 +720,60 @@ textarea {
 
 .chip[aria-pressed="true"],
 .chip[aria-current="page"] {
-  border-color: var(--chip-active-bg);
-  background: var(--chip-active-bg);
-  color: var(--chip-active-fg);
+  border-color: #07569d;
+  background: #07569d;
+  color: #fff;
 }
 
 .chip[aria-pressed="true"] .n,
 .chip[aria-current="page"] .n {
-  background: var(--chip-active-count-bg);
-  color: var(--chip-active-fg);
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
 }
 
-.ocard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--card);
-  padding: 12px;
+/* ── Tabel ────────────────────────────────────────────────── */
+.dtable th {
+  background: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #64748b;
 }
 
+.dtable tbody tr:hover {
+  background: #f8fafc;
+}
+
+/* Progress bar */
+.pbar {
+  height: 6px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef2f6;
+}
+
+.pbar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #07569d, #1a73e8);
+}
+
+/* ── Navigasi bawah (mobile) ──────────────────────────────── */
 .bottom-nav {
   display: flex;
-  height: calc(72px + env(safe-area-inset-bottom));
+  height: calc(68px + env(safe-area-inset-bottom));
   flex-shrink: 0;
   justify-content: space-around;
-  border-top: 1px solid var(--border);
-  background: var(--nav);
-  padding: 6px 4px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid oklch(10% 0.02 260);
+  background: oklch(15% 0.045 258);
+  padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 768px) {
-.bottom-nav {
+  .bottom-nav {
     display: none;
   }
 }
@@ -472,10 +785,10 @@ textarea {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   border: none;
   background: transparent;
-  color: var(--nav-muted);
+  color: oklch(72% 0.015 250);
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;
@@ -484,24 +797,29 @@ textarea {
 .nav-ico {
   display: flex;
   width: 44px;
-  height: 28px;
+  height: 26px;
   align-items: center;
   justify-content: center;
 }
 
 .nav-item[aria-current="page"] {
-  color: var(--nav-active);
+  color: #fff;
 }
 
 .nav-item[aria-current="page"] .nav-ico {
-  border-radius: 12px;
-  background: var(--nav-active-bg);
+  border-radius: 10px;
+  background: #07569d;
+}
+
+.mobile-top {
+  background: oklch(15% 0.045 258);
+  color: #fff;
 }
 
 .state-illu {
   display: flex;
-  width: 88px;
-  height: 88px;
+  width: 80px;
+  height: 80px;
   align-items: center;
   justify-content: center;
   border-radius: 24px;
@@ -515,16 +833,31 @@ textarea {
 }
 
 .skeleton {
-  border-radius: 16px;
+  border-radius: 24px;
   background: linear-gradient(90deg, var(--skel-a) 25%, var(--skel-b) 50%, var(--skel-a) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s infinite;
 }
 
+.demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  background: #fff7d6;
+  color: #92400e;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px #fde68a;
+}
+
 .chip:focus-visible,
 .link:focus-visible,
 .nav-item:focus-visible,
-.side-link:focus-visible {
+.side-link:focus-visible,
+.icard:focus-visible,
+.ocard:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -545,9 +878,15 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-.spinner,
-.skeleton {
+  .spinner,
+  .skeleton {
     animation: none;
+  }
+  .icard,
+  a.icard:hover {
+    transform: none;
+    transition: none;
   }
 }
 
+}
