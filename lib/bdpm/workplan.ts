@@ -1,6 +1,7 @@
 import type {
   ProjectWorkplan,
   WorkplanClarity,
+  WorkplanDecision,
   WorkplanHandover,
   WorkplanPerson,
   WorkplanStep,
@@ -42,6 +43,7 @@ export function emptyWorkplan(): ProjectWorkplan {
     holdSince: null,
     parentIdeaId: null,
     handover: emptyHandover(),
+    decisions: [],
   };
 }
 
@@ -85,6 +87,19 @@ export function normalizeWorkplan(raw: unknown): ProjectWorkplan {
         .filter((p) => p.on && p.note)
     : [];
 
+  const decisions: WorkplanDecision[] = Array.isArray(w.decisions)
+    ? w.decisions
+        .filter((p): p is Record<string, unknown> => !!p && typeof p === "object")
+        .map((p, i) => ({
+          id: str(p.id) || `keputusan-${i + 1}`,
+          on: dateOrNull(p.on) ?? "",
+          decision: (p.decision === "hold" || p.decision === "stop" ? p.decision : "lanjut") as WorkplanDecision["decision"],
+          note: str(p.note).trim(),
+          by: str(p.by).trim(),
+        }))
+        .filter((p) => p.on)
+    : [];
+
   return {
     ideaSource: str(w.ideaSource),
     ideaReceivedBy: str(w.ideaReceivedBy),
@@ -110,6 +125,7 @@ export function normalizeWorkplan(raw: unknown): ProjectWorkplan {
       maintenanceToDataIt: h.maintenanceToDataIt === true,
       notes: str(h.notes),
     },
+    decisions,
   };
 }
 
@@ -298,4 +314,9 @@ export function githubCommitsUrl(repoUrl: string): string | null {
 export function formatRupiah(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
   return `Rp ${Math.round(value).toLocaleString("id-ID")}`;
+}
+
+/** ID unik sederhana untuk entri baru (langkah, update, keputusan). */
+export function newEntryId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }

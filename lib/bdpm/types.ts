@@ -206,6 +206,17 @@ export interface WorkplanClarity {
   userNeed: string;
 }
 
+/** Keputusan weekly per proyek (notulen): lanjut / hold / usul stop. */
+export type WeeklyDecisionKind = "lanjut" | "hold" | "stop";
+
+export interface WorkplanDecision {
+  id: string;
+  on: string;
+  decision: WeeklyDecisionKind;
+  note: string;
+  by: string;
+}
+
 /** Serah terima: demo ke user, pantau 1–2 minggu, dipakai user, maintenance ke Data IT. */
 export interface WorkplanHandover {
   demoToUserOn: string | null;
@@ -233,6 +244,7 @@ export interface ProjectWorkplan {
   holdSince: string | null;
   parentIdeaId: string | null;
   handover: WorkplanHandover;
+  decisions: WorkplanDecision[];
 }
 
 /** Field objective proyek (transkrip Corporate Development). Opsional: API asli belum tentu mengisinya. */

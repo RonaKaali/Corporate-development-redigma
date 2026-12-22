@@ -140,6 +140,7 @@ function seedState(): DemoState {
         updates: [update("upd-motion-1", "2026-12-12", "Contoh: duplikat video kompetitor selesai.", "Mojo")],
         holdReason: "Contoh: sementara fokus UNISA dulu, Motion Craft ditahan.",
         holdDecidedBy: "Atasan (contoh)", holdSince: "2026-12-15",
+        decisions: [{ id: "keputusan-motion-1", on: "2026-12-17", decision: "hold", note: "Contoh: fokus UNISA dulu.", by: "Atasan (contoh)" }],
       }),
       weeklyReports: [weekly("wr-motion-1", "Contoh: materi motion utama selesai.", "Contoh: putuskan lanjut atau tetap hold di weekly.", "Contoh: menunggu keputusan prioritas.")],
       escalations: [{
