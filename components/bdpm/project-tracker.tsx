@@ -13,6 +13,7 @@ import {
   type TrackerStatusFilter,
 } from "@/lib/bdpm/tracker";
 import type { IdeaSummary, Stage } from "@/lib/bdpm/types";
+import { needsFollowUp, normalizeWorkplan, todayWib } from "@/lib/bdpm/workplan";
 
 /** Tabel tracker proyek: PIC, tahap, progress %, tanggal mulai/target, prioritas, status/hold, RAG. */
 export function ProjectTracker({
@@ -31,6 +32,7 @@ export function ProjectTracker({
   const [stage, setStage] = useState<Stage | "semua">("semua");
   const [status, setStatus] = useState<TrackerStatusFilter>("semua");
 
+  const today = todayWib();
   const picOptions = useMemo(() => trackerPicOptions(ideas), [ideas]);
   const rows = useMemo(
     () => filterTrackerIdeas(ideas, { query, pic, stage, stages: stepStages, status }),
@@ -143,6 +145,9 @@ export function ProjectTracker({
                       <span className="flex flex-wrap items-center gap-1">
                         {STATUS_LABELS[idea.status]}
                         {idea.onHold ? <span className="badge badge-masalah">Hold</span> : null}
+                        {idea.status === "aktif" && !idea.onHold && needsFollowUp(normalizeWorkplan(idea.workplan), today) ? (
+                          <span className="badge badge-proses" title="Tidak ada update progres lebih dari 7 hari">Follow-up</span>
+                        ) : null}
                       </span>
                     </td>
                     <td className="py-2">{idea.rag ? <RagBadge rag={idea.rag} /> : "—"}</td>
