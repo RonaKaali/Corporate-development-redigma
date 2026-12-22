@@ -1,5 +1,9 @@
 # Deploy Dashboard Corporate Development
 
+> **Status 22 Des 2026:** sudah live di https://corporate-development-redigma.thekaali0.workers.dev —
+> schema `bdpm` sudah dibuat di Supabase kantor, Workers Builds sudah tersambung ke repo ini
+> (push ke `main` = deploy otomatis). Langkah di bawah hanya untuk referensi / setup ulang.
+
 Database: **Supabase kantor** (`ktcaomyimlntsiipsxik`, sama dengan Redigma Super App), schema `bdpm`.
 Hosting: **Cloudflare Workers** (lewat OpenNext), otomatis build tiap push ke `main`.
 Login: akun Super App (email + password) yang sudah didaftarkan sebagai anggota tim.
