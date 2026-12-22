@@ -122,7 +122,7 @@ function AttentionCard({ items }: { items: AttentionItem[] }) {
             <li key={row.ideaId} className="flex min-w-0 items-start gap-3 py-2.5">
               <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${row.severity === "tinggi" ? "bg-red-500" : "bg-amber-400"}`} aria-hidden />
               <span className="min-w-0 flex-1">
-                <Link href={`/bdpm/ide/${row.ideaId}`} className="link text-sm">{row.title}</Link>
+                <Link href={`/bdpm/proyek/${row.ideaId}`} className="link text-sm">{row.title}</Link>
                 <span className="block text-xs text-muted-foreground">{row.labels.join(" · ")}</span>
               </span>
               <span className={`badge ${row.severity === "tinggi" ? "badge-masalah" : "badge-proses"}`}>

@@ -31,7 +31,7 @@ function PipelineCard({ idea, today }: { idea: IdeaSummary; today: string }) {
   const done = idea.status === "selesai";
 
   return (
-    <Link href={`/bdpm/ide/${idea.id}`} className={`icard min-w-0 ${done ? "opacity-75" : ""}`}>
+    <Link href={`/bdpm/proyek/${idea.id}`} className={`icard min-w-0 ${done ? "opacity-75" : ""}`}>
       <span className="text-sm font-semibold leading-snug text-slate-900 line-clamp-2 break-words">{idea.title}</span>
       <span className="flex flex-wrap gap-1">
         <span className={`badge ${done ? "badge-selesai" : "badge-netral"}`}>{stageTitle(idea.currentStage)}</span>
@@ -166,7 +166,7 @@ function Board({
           <ul className="mt-3 flex flex-col gap-1 text-sm">
             {stopped.map((i) => (
               <li key={i.id}>
-                <Link className="link" href={`/bdpm/ide/${i.id}`}>{i.title}</Link>
+                <Link className="link" href={`/bdpm/proyek/${i.id}`}>{i.title}</Link>
               </li>
             ))}
           </ul>

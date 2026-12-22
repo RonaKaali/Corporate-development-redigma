@@ -203,7 +203,7 @@ export function IntakeScreen({ parentId = null }: { parentId?: string | null } =
       const res = await api.createIdea(payload);
 
       if (isOk(res)) {
-        router.push(`/bdpm/ide/${res.idea.id}`);
+        router.push(`/bdpm/proyek/${res.idea.id}`);
       } else {
         const err = res;
         if (err.status === "invalid" && err.issues) {

@@ -134,7 +134,7 @@ function WeeklyProjectCard({ idea, data, meeting, onSaved }: { idea: IdeaSummary
     <article className="ocard min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <Link href={`/bdpm/ide/${idea.id}`} className="link text-base font-bold break-words">{idea.title}</Link>
+          <Link href={`/bdpm/proyek/${idea.id}`} className="link text-base font-bold break-words">{idea.title}</Link>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {bigStep ? <span className="badge badge-baru">{bigStep}</span> : null}
             {idea.onHold ? <span className="badge badge-masalah">Hold</span> : null}
@@ -252,7 +252,7 @@ export function WeeklyScreen() {
                   {stale.map((i, n) => (
                     <span key={i.id}>
                       {n > 0 ? ", " : ""}
-                      <Link href={`/bdpm/ide/${i.id}`} className="link">{i.title}</Link>
+                      <Link href={`/bdpm/proyek/${i.id}`} className="link">{i.title}</Link>
                     </span>
                   ))}
                 </section>
@@ -298,7 +298,7 @@ export function WeeklyScreen() {
                   <ul className="mt-1 flex flex-col divide-y divide-slate-100">
                     {openEscalations.map((esc) => (
                       <li key={esc.id} className="py-2 text-sm">
-                        <Link href={`/bdpm/ide/${esc.ideaId}`} className="link">{titleOf(esc.ideaId)}</Link>
+                        <Link href={`/bdpm/proyek/${esc.ideaId}`} className="link">{titleOf(esc.ideaId)}</Link>
                         <p className="break-words text-slate-700">{esc.question}</p>
                       </li>
                     ))}

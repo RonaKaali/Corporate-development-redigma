@@ -216,7 +216,7 @@ function ObjectiveTeamSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: Pro
       {wp.parentIdeaId ? (
         <p className="text-sm">
           Turunan dari ide{" "}
-          <Link className="link" href={`/bdpm/ide/${wp.parentIdeaId}`}>sebelumnya</Link>.
+          <Link className="link" href={`/bdpm/proyek/${wp.parentIdeaId}`}>sebelumnya</Link>.
         </p>
       ) : null}
       {!editing ? (
