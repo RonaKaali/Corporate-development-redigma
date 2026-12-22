@@ -133,3 +133,58 @@ validator server, dan seluruh jalur mode asli.
    atasan, jalankan di preview/branch DB dulu, baru live.
 4. Push perubahan ke branch baru di atas branch ujung atasan setelah user
    setuju, lalu user pull di Antigravity; merge PR tetap keputusan atasan.
+
+---
+
+# Tambahan 22 Desember 2026 — Rencana kerja proyek (sisa poin transkrip)
+
+Basis: `main` (isinya sama dengan `fe/...-d-pm` + folder prototype-r6) + kerja demo 18 Des.
+Masih lokal, belum di-push.
+
+## Yang ditambahkan
+
+Di halaman detail proyek (`/bdpm/ide/<id>`), di bawah "Objective proyek":
+
+1. **Kejelasan ide** — sumber ide, penerima ide di tim, dan 4 pertanyaan wajib wawancara:
+   objektifnya apa, ide dari mana, adakah yang sudah berhasil, masalah apa di divisi user / user butuh atau tidak.
+   Badge "x pertanyaan belum dijawab".
+2. **Objektif & tim** — objektif satu kalimat, anggaran (Rp), orang per divisi (cth. ADV: siapa, CS: siapa),
+   link repo GitHub (tombol "Lihat push/commit terbaru"), dan tombol
+   **"Permintaan fitur baru → jadikan ide baru"** (satu proyek = satu objektif).
+3. **Keputusan lanjut / hold** — hold wajib dengan alasan + siapa yang memutuskan + sejak kapan,
+   supaya keputusan atasan sampai ke tim (kasus Motion Craft). Checkbox hold di panel Objective dipindah ke sini.
+4. **Alur kerja berurutan** — langkah 1, 2, 3 …; hanya langkah sekarang yang bisa dicentang, langkah sesudahnya
+   terkunci 🔒. Bisa tambah, geser naik/turun, hapus langkah yang belum selesai, dan batal langkah terakhir.
+   Bila progress manual kosong, tracker memakai persen alur kerja.
+5. **Update progres** — catatan tanggal + isi + oleh (bukan wajib harian). Proyek aktif tanpa update > 7 hari
+   ditandai **Perlu follow-up**.
+6. **Serah terima ke user** (muncul di tahap Pemantauan/Penutupan/Selesai) — tanggal demo ke user,
+   hitungan hari pemantauan (1–2 minggu), "sudah dipakai user", "maintenance diserahkan ke Data IT".
+
+Lainnya:
+
+- **Ide baru**: kolom sumber ide & penerima ide; dari tombol fitur baru, form otomatis mencatat ide asal.
+- **Weekly**: tanggal Kamis berikutnya, daftar "Tanya dulu" (proyek tanpa update > 7 hari), alasan hold,
+  objektif, langkah sekarang, update terakhir, status serah terima.
+- **Tracker dasbor**: badge "Follow-up" di kolom status.
+- **Seed demo**: contoh alur kerja Motion Craft sesuai transkrip (observasi kompetitor → duplikat video → web →
+  UI/UX → demo → harga), alasan hold, serah terima UNISA, ide baru "Alat rekam meeting" dari transkrip.
+  Data demo lama di browser tidak dihapus: otomatis dilengkapi.
+- `tsconfig.json` & `eslint.config.mjs`: folder `prototype-r6*` (commit Grok Bot di `main`) dikecualikan karena
+  bikin `pnpm typecheck` gagal; kode aplikasi tidak berubah.
+
+Semua data rencana kerja disimpan sebagai **satu objek `workplan`** → nanti cukup satu kolom `jsonb`
+di tabel ide pada database asli (migrasi + validator API belum dibuat; mode asli bisa menolak simpan dengan pesan jelas).
+
+## Verifikasi (22 Des 2026)
+
+- `pnpm test` — 271 test lulus (16 test baru: alur kerja, follow-up, Kamis WIB, serah terima, link GitHub, demo API)
+- `pnpm typecheck` & `pnpm lint` — bersih
+- `pnpm build` mode demo — sukses
+- Dicoba di browser (mode demo): centang langkah, langkah terkunci, catat update, weekly, ide turunan — tanpa error konsol.
+
+## Belum dikerjakan (perlu keputusan)
+
+- Audit push GitHub otomatis per proyek (butuh token GitHub di server) — sementara berupa link ke halaman commit.
+- Migrasi kolom `workplan jsonb` + validator API untuk mode asli (butuh persetujuan atasan/Data IT).
+- Akses untuk semua SPV/HO (perlu member & peran di Supabase).
