@@ -320,3 +320,16 @@ export function formatRupiah(value: number | null | undefined): string {
 export function newEntryId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
+
+/** Tanggal rapat untuk keputusan yang dicatat sekarang: Kamis hari ini (sepanjang hari) atau Kamis berikutnya. */
+export function meetingDateFor(now: Date = new Date()): string {
+  const today = todayWib(now);
+  const day = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return new Date(Date.parse(`${today}T00:00:00Z`) + ((4 - day + 7) % 7) * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Kamis terakhir pada atau sebelum `today` (dipakai sebagai tanggal notulen). */
+export function lastMeetingOnOrBefore(today: string): string {
+  const day = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return new Date(Date.parse(`${today}T00:00:00Z`) - ((day - 4 + 7) % 7) * DAY_MS).toISOString().slice(0, 10);
+}
