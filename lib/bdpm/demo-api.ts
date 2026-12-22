@@ -1,0 +1,614 @@
+import type { ApiResult, BdpmApi } from "./api";
+import type * as T from "./types";
+import { STAGES } from "./types";
+
+/**
+ * API mode demo lokal (NEXT_PUBLIC_BDPM_DEMO=1).
+ * Seluruh data adalah DATA CONTOH untuk melihat & menilai dashboard lokal
+ * tanpa Supabase. Tersimpan hanya di localStorage browser ini.
+ * Mode asli (HTTP/Supabase) tidak memakai file ini sama sekali.
+ */
+
+const STORAGE_KEY = "bdpm-demo-v1";
+export const DEMO_USER_ID = "demo-corporate-development";
+
+export interface DemoStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+interface StoredIdea extends T.ProjectObjective {
+  id: string;
+  title: string;
+  summary: string;
+  proposer: T.Proposer;
+  currentStage: T.Stage;
+  status: T.IdeaStatus;
+  bdId: string;
+  pmId: string | null;
+  atasanId: string;
+  rag: T.RagColor | null;
+  createdAt: string;
+  updatedAt: string;
+  interviews: T.Interview[];
+  scqa: T.Scqa | null;
+  programDoc: T.ProgramDoc | null;
+  transitions: T.StageTransition[];
+  sprints: T.Sprint[];
+  backlog: T.BacklogItem[];
+  tasks: T.Task[];
+  risks: T.Risk[];
+  weeklyReports: T.WeeklyReport[];
+  costEntries: T.CostEntry[];
+  scopeChanges: T.ScopeChange[];
+  escalations: T.Escalation[];
+  closing: T.Closing;
+  ragOverride: { color: T.RagColor | null; reason: string } | null;
+  rejectionNotice: T.RejectionNotice | null;
+}
+
+interface DemoState {
+  version: 1;
+  counter: number;
+  ideas: StoredIdea[];
+}
+
+const MEMBERS: T.Member[] = [
+  { userId: DEMO_USER_ID, email: "demo@contoh.local", displayName: "Demo Corporate Development", roles: ["bd", "pm", "atasan"] },
+  { userId: "demo-mojo", email: "mojo@contoh.local", displayName: "Mojo", roles: ["pm"] },
+  { userId: "demo-riski", email: "riski@contoh.local", displayName: "Riski", roles: ["pm"] },
+  { userId: "demo-hilal", email: "hilal@contoh.local", displayName: "Hilal", roles: ["pm"] },
+  { userId: "demo-rifqi", email: "rifqi@contoh.local", displayName: "Rifqi", roles: ["pm"] },
+  { userId: "demo-atasan", email: "atasan@contoh.local", displayName: "Atasan (contoh)", roles: ["atasan"] },
+];
+
+const ACTOR: T.Actor = {
+  userId: DEMO_USER_ID,
+  email: "demo@contoh.local",
+  displayName: "Demo Corporate Development",
+  roles: ["bd", "pm", "atasan"],
+};
+
+const emptyClosing = (): T.Closing => ({
+  handoverNotes: null, finalTestResult: null, targetVsActual: null, lessons: null,
+  mentoringPlan: null, mentoringPicId: null, preparedBy: null, signedOffBy: null, signedOffAt: null,
+});
+
+type SeedInput = Partial<StoredIdea> & Pick<StoredIdea, "id" | "title" | "summary" | "currentStage" | "picName" | "progressPct">;
+
+function seedIdea(input: SeedInput): StoredIdea {
+  const now = "2026-12-18T03:00:00.000Z";
+  return {
+    proposer: { id: `pengusul-${input.id}`, name: "Corporate Development (contoh)", contact: "demo@contoh.local", organization: "Redigma (contoh)", notes: "Data contoh mode demo lokal." },
+    status: "aktif",
+    bdId: DEMO_USER_ID, pmId: DEMO_USER_ID, atasanId: DEMO_USER_ID,
+    rag: "hijau", createdAt: now, updatedAt: now,
+    interviews: [], scqa: null, programDoc: null, transitions: [], sprints: [], backlog: [],
+    tasks: [], risks: [], weeklyReports: [], costEntries: [], scopeChanges: [], escalations: [],
+    closing: emptyClosing(), ragOverride: null, rejectionNotice: null,
+    projectKind: null, startsOn: null, targetOn: null, involvedDivisions: [],
+    recipientUser: null, priority: null, onHold: false,
+    ...input,
+  };
+}
+
+function weekly(id: string, done: string, next: string, blockers: string): T.WeeklyReport {
+  return { id, weekStart: "2026-12-14", done, next, blockers, demoable: "Contoh untuk weekly Kamis 12.00–13.00." };
+}
+
+/** Seed 7 proyek Corporate Development. Nama/PIC/progress dari data user; sisanya contoh. */
+function seedState(): DemoState {
+  const ideas: StoredIdea[] = [
+    seedIdea({
+      id: "demo-motion-craft", title: "Motion Craft", picName: "Mojo", progressPct: 80,
+      currentStage: "pelaksanaan", projectKind: "produk_jualan", priority: "tinggi", onHold: true,
+      startsOn: "2026-11-24", targetOn: "2026-12-31",
+      involvedDivisions: ["Corporate Development", "Advertiser (contoh)"], recipientUser: "Tim sales / advertiser (contoh)",
+      summary: "Produk motion untuk kebutuhan jualan. Contoh seed demo: proyek ini ditandai Hold agar terlihat di tracker dan weekly (kasus hold yang harus terkomunikasi).",
+      weeklyReports: [weekly("wr-motion-1", "Contoh: materi motion utama selesai.", "Contoh: putuskan lanjut atau tetap hold di weekly.", "Contoh: menunggu keputusan prioritas.")],
+      escalations: [{
+        id: "esc-motion-1", ideaId: "demo-motion-craft",
+        question: "Contoh keputusan menunggu: Motion Craft lanjut, stop, atau tetap hold minggu ini?",
+        requestedBy: DEMO_USER_ID, assigneeId: DEMO_USER_ID, status: "terbuka",
+        decision: null, decidedAt: null, createdAt: "2026-12-17T03:00:00.000Z",
+      }],
+    }),
+    seedIdea({
+      id: "demo-pondok-pesantren", title: "Pondok Pesantren", picName: "Riski", progressPct: 75,
+      currentStage: "pelaksanaan", projectKind: "produk_jualan", priority: "sedang",
+      startsOn: "2026-11-24", targetOn: "2027-01-15",
+      involvedDivisions: ["Corporate Development", "CS (contoh)"], recipientUser: "Tim sales (contoh)",
+      summary: "Proyek Pondok Pesantren (data contoh mode demo).",
+      weeklyReports: [weekly("wr-pondok-1", "Contoh: progres pengerjaan berjalan.", "Contoh: lanjutkan tahap berikutnya.", "Contoh: tidak ada blocker.")],
+    }),
+    seedIdea({
+      id: "demo-unisa", title: "UNISA", picName: "Hilal & Mojo", progressPct: 80,
+      currentStage: "pemantauan", projectKind: "alat_internal", priority: "tinggi", rag: "kuning",
+      startsOn: "2026-11-17", targetOn: "2026-12-30",
+      involvedDivisions: ["Corporate Development", "Data IT (contoh)"], recipientUser: "Pengguna UNISA (contoh)",
+      summary: "UNISA WhatsApp Hub (data contoh mode demo); tahap pemantauan 1–2 minggu sebelum tutup/serah maintenance.",
+      weeklyReports: [weekly("wr-unisa-1", "Contoh: pemantauan pemakaian berjalan.", "Contoh: siapkan serah terima bila stabil.", "Contoh: menunggu koneksi pihak ketiga.")],
+    }),
+    seedIdea({
+      id: "demo-tiktok-ads-scrape", title: "TikTok Ads Scrape", picName: "Hilal", progressPct: 90,
+      currentStage: "pelaksanaan", projectKind: "alat_internal", priority: "sedang",
+      startsOn: "2026-11-24", targetOn: "2026-12-29",
+      involvedDivisions: ["Corporate Development", "Advertiser (contoh)"], recipientUser: "Advertiser (contoh)",
+      summary: "Alat scrape iklan TikTok untuk advertiser (data contoh mode demo).",
+      weeklyReports: [weekly("wr-tiktok-1", "Contoh: hampir selesai, uji akhir.", "Contoh: serahkan ke user penerima.", "Contoh: tidak ada blocker.")],
+    }),
+    seedIdea({
+      id: "demo-susu-kuda", title: "Susu Kuda", picName: "Rifqi", progressPct: 100,
+      currentStage: "selesai", status: "selesai", projectKind: "produk_jualan", priority: "sedang",
+      startsOn: "2026-11-10", targetOn: "2026-12-10",
+      involvedDivisions: ["Corporate Development", "Tim sales (contoh)"], recipientUser: "Tim sales (contoh)",
+      summary: "Selesai dan sudah diserah ke user/tim sales (data contoh mode demo).",
+      closing: { ...emptyClosing(), handoverNotes: "Contoh: sudah diserah ke tim sales; maintenance bukan di Corporate Development." },
+    }),
+    seedIdea({
+      id: "demo-vitami", title: "VITAMI", picName: null, progressPct: null,
+      currentStage: "wawancara", projectKind: null, priority: null,
+      involvedDivisions: ["Corporate Development"], recipientUser: null,
+      summary: "Ide VITAMI masuk list ide; inisiasi/wawancara kelayakan belum selesai (data contoh mode demo).",
+    }),
+    seedIdea({
+      id: "demo-threads", title: "THREADS", picName: null, progressPct: null,
+      currentStage: "saring", projectKind: "sistem", priority: "rendah",
+      startsOn: "2026-12-15", targetOn: null,
+      involvedDivisions: ["Corporate Development"], recipientUser: "Tim konten (contoh)",
+      summary: "Ide THREADS sedang disaring kelayakannya (data contoh mode demo).",
+    }),
+  ];
+  return { version: 1, counter: 100, ideas };
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function defaultStorage(): DemoStorage | null {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) return window.localStorage;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+const BOARD: T.Stage[] = STAGES.slice(0, 9) as T.Stage[];
+
+function allowedActions(idea: StoredIdea): T.AllowedAction[] {
+  if (idea.status !== "aktif") return [];
+  const idx = BOARD.indexOf(idea.currentStage);
+  if (idx < 0) return [];
+  const role: T.Role = idx <= 3 ? "bd" : "pm";
+  const actions: T.AllowedAction[] = [];
+  if (idea.currentStage === "penutupan") {
+    actions.push({ decision: "close", toStage: "selesai", role: "atasan", needsReason: false, criteriaKey: "closing_signed" });
+  } else if (idx < BOARD.length - 1) {
+    actions.push({ decision: "go", toStage: BOARD[idx + 1], role, needsReason: false, criteriaKey: null });
+  }
+  if (idx > 0) actions.push({ decision: "return", toStage: BOARD[idx - 1], role, needsReason: true, criteriaKey: null });
+  actions.push({ decision: "no_go", toStage: "tidak_dilanjutkan", role: "atasan", needsReason: true, criteriaKey: null });
+  return actions;
+}
+
+function summaryOf(idea: StoredIdea): T.IdeaSummary {
+  return {
+    id: idea.id, title: idea.title, proposerName: idea.proposer.name,
+    currentStage: idea.currentStage, status: idea.status,
+    bdId: idea.bdId, pmId: idea.pmId, atasanId: idea.atasanId, rag: idea.rag,
+    updatedAt: idea.updatedAt, createdAt: idea.createdAt,
+    projectKind: idea.projectKind ?? null, startsOn: idea.startsOn ?? null, targetOn: idea.targetOn ?? null,
+    involvedDivisions: [...(idea.involvedDivisions ?? [])], recipientUser: idea.recipientUser ?? null,
+    priority: idea.priority ?? null, onHold: idea.onHold ?? false,
+    progressPct: idea.progressPct ?? null, picName: idea.picName ?? null,
+  };
+}
+
+function detailOf(idea: StoredIdea): T.IdeaDetail {
+  const planned = idea.costEntries.filter((c) => c.kind === "rencana").reduce((a, c) => a + c.amountRp, 0);
+  const actual = idea.costEntries.filter((c) => c.kind === "realisasi").reduce((a, c) => a + c.amountRp, 0);
+  const lateDays = lateDaysOf(idea);
+  const computed: T.RagColor = idea.rag ?? "hijau";
+  return {
+    ...summaryOf(idea),
+    summary: idea.summary,
+    proposer: clone(idea.proposer),
+    interviews: clone(idea.interviews),
+    scqa: clone(idea.scqa),
+    programDoc: clone(idea.programDoc),
+    latestTransition: idea.transitions.length ? clone(idea.transitions[idea.transitions.length - 1]) : null,
+    allowedActions: allowedActions(idea),
+    ragView: {
+      computed, override: idea.ragOverride?.color ?? null,
+      overrideReason: idea.ragOverride?.reason ?? null,
+      effective: idea.ragOverride?.color ?? computed,
+      lateDays, costPct: planned > 0 ? Math.round((actual / planned) * 100) : null,
+      reasons: lateDays > 0 ? [`terlambat ${lateDays} hari dari tanggal target (contoh)`] : [],
+    },
+    rejectionNotice: clone(idea.rejectionNotice),
+  };
+}
+
+function lateDaysOf(idea: StoredIdea): number {
+  if (!idea.targetOn || idea.status !== "aktif") return 0;
+  const target = new Date(`${idea.targetOn}T00:00:00Z`).getTime();
+  const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`).getTime();
+  return Math.max(0, Math.round((today - target) / 86400000));
+}
+
+export function createDemoApi(storage: DemoStorage | null = defaultStorage()): BdpmApi {
+  let state: DemoState | null = null;
+
+  const load = (): DemoState => {
+    if (state) return state;
+    try {
+      const raw = storage?.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as DemoState;
+        if (parsed && parsed.version === 1 && Array.isArray(parsed.ideas)) {
+          state = parsed;
+          return state;
+        }
+      }
+    } catch {
+      // data demo rusak -> mulai dari seed contoh lagi
+    }
+    state = seedState();
+    save();
+    return state;
+  };
+  const save = () => {
+    try {
+      storage?.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // localStorage penuh/ditolak: demo tetap jalan in-memory
+    }
+  };
+  const nextId = (prefix: string) => `${prefix}-${++load().counter}`;
+  const find = (id: string) => load().ideas.find((i) => i.id === id);
+  const ok = <P,>(payload: P): ApiResult<P> => ({ status: "ok", ...payload });
+  const notFound = <P,>(): ApiResult<P> => ({ status: "not_found" });
+  const touch = (idea: StoredIdea) => { idea.updatedAt = new Date().toISOString(); save(); };
+
+  return {
+    async me() { return ok({ actor: clone(ACTOR) }); },
+    async members(role) {
+      return ok({ members: clone(role ? MEMBERS.filter((m) => m.roles.includes(role)) : MEMBERS) });
+    },
+    async dashboard() {
+      const ideas = load().ideas;
+      const byStage = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<T.Stage, number>;
+      const byStatus: Record<T.IdeaStatus, number> = { aktif: 0, tidak_dilanjutkan: 0, selesai: 0 };
+      const byRag: Record<T.RagColor, number> = { hijau: 0, kuning: 0, merah: 0 };
+      const costByMonth = new Map<string, T.MonthlyCost>();
+      for (const idea of ideas) {
+        byStage[idea.currentStage] += 1;
+        byStatus[idea.status] += 1;
+        if (idea.rag) byRag[idea.rag] += 1;
+        for (const c of idea.costEntries) {
+          const month = c.period.slice(0, 7);
+          const row = costByMonth.get(month) ?? { month, plannedRp: 0, actualRp: 0 };
+          if (c.kind === "rencana") row.plannedRp += c.amountRp; else row.actualRp += c.amountRp;
+          costByMonth.set(month, row);
+        }
+      }
+      const weekly = ideas
+        .filter((i) => i.weeklyReports.length > 0)
+        .map((i) => ({
+          ideaId: i.id,
+          report: clone([...i.weeklyReports].sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0]),
+        }));
+      const openEscalations = ideas.flatMap((i) => i.escalations.filter((e) => e.status === "terbuka").map((e) => clone(e)));
+      return ok({
+        byStage, byStatus, byRag,
+        monthlyCost: [...costByMonth.values()].sort((a, b) => a.month.localeCompare(b.month)),
+        ideas: ideas.map(summaryOf), weekly, openEscalations,
+      });
+    },
+    async listIdeas(q) {
+      const ideas = load().ideas.filter(
+        (i) => (!q?.stage || i.currentStage === q.stage) && (!q?.status || i.status === q.status),
+      );
+      return ok({ ideas: ideas.map(summaryOf) });
+    },
+    async createIdea(input) {
+      const proposer: T.Proposer = "id" in input.proposer
+        ? { id: input.proposer.id, name: "Pengusul (contoh)", contact: "demo@contoh.local", organization: null, notes: null }
+        : {
+            id: nextId("pengusul"), name: input.proposer.name, contact: input.proposer.contact,
+            organization: input.proposer.organization ?? null, notes: input.proposer.notes ?? null,
+          };
+      const idea = seedIdea({
+        id: nextId("demo-ide"), title: input.title, summary: input.summary,
+        currentStage: "wawancara", picName: input.picName ?? null, progressPct: input.progressPct ?? null,
+        proposer, atasanId: input.atasanId ?? DEMO_USER_ID,
+        projectKind: input.projectKind ?? null, startsOn: input.startsOn ?? null, targetOn: input.targetOn ?? null,
+        involvedDivisions: input.involvedDivisions ?? [], recipientUser: input.recipientUser ?? null,
+        priority: input.priority ?? null, onHold: input.onHold ?? false,
+      });
+      load().ideas.unshift(idea);
+      save();
+      return ok({ idea: detailOf(idea) });
+    },
+    async getIdea(id) {
+      const idea = find(id);
+      return idea ? ok({ idea: detailOf(idea) }) : notFound();
+    },
+    async updateIdea(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      if (input.title !== undefined) idea.title = input.title;
+      if (input.summary !== undefined) idea.summary = input.summary;
+      if (input.pmId !== undefined) idea.pmId = input.pmId;
+      if (input.atasanId !== undefined) idea.atasanId = input.atasanId;
+      if (input.projectKind !== undefined) idea.projectKind = input.projectKind;
+      if (input.startsOn !== undefined) idea.startsOn = input.startsOn;
+      if (input.targetOn !== undefined) idea.targetOn = input.targetOn;
+      if (input.involvedDivisions !== undefined) idea.involvedDivisions = input.involvedDivisions;
+      if (input.recipientUser !== undefined) idea.recipientUser = input.recipientUser;
+      if (input.priority !== undefined) idea.priority = input.priority;
+      if (input.onHold !== undefined) idea.onHold = input.onHold;
+      if (input.progressPct !== undefined) {
+        idea.progressPct = input.progressPct == null ? null : Math.min(100, Math.max(0, input.progressPct));
+      }
+      if (input.picName !== undefined) idea.picName = input.picName;
+      touch(idea);
+      return ok({ idea: detailOf(idea) });
+    },
+    async transitions(id) {
+      const idea = find(id);
+      return idea ? ok({ transitions: clone(idea.transitions) }) : notFound();
+    },
+    async transition(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      if (input.expectedFromStage !== idea.currentStage) {
+        return { status: "conflict", currentStage: idea.currentStage };
+      }
+      const allowed = allowedActions(idea);
+      const action = allowed.find((a) => a.decision === input.decision && a.toStage === input.toStage);
+      if (!action && input.decision !== "escalate") return { status: "illegal_transition", allowed };
+      const from = idea.currentStage;
+      const transition: T.StageTransition = {
+        id: nextId("transisi"), ideaId: idea.id, fromStage: from, toStage: input.toStage,
+        decision: input.decision, deciderId: DEMO_USER_ID, deciderRole: action?.role ?? "atasan",
+        reason: input.reason ?? null,
+        criteriaSnapshot: { result: null, configVersion: 0 },
+        createdAt: new Date().toISOString(),
+      };
+      let escalation: T.Escalation | undefined;
+      if (input.decision === "escalate") {
+        escalation = {
+          id: nextId("eskalasi"), ideaId: idea.id, question: input.reason ?? "Eskalasi (contoh demo)",
+          requestedBy: DEMO_USER_ID, assigneeId: idea.atasanId, status: "terbuka",
+          decision: null, decidedAt: null, createdAt: transition.createdAt,
+        };
+        idea.escalations.push(escalation);
+      } else {
+        idea.currentStage = input.toStage;
+        if (input.decision === "no_go") {
+          idea.status = "tidak_dilanjutkan";
+          idea.rejectionNotice = {
+            id: nextId("penolakan"), ideaId: idea.id,
+            recipientName: idea.proposer.name, recipientContact: idea.proposer.contact,
+            body: `Terima kasih, ide belum dilanjutkan. Alasan: ${input.reason ?? "-"}. Bisa diajukan ulang setelah: ${input.resubmitCondition ?? "-"}. (contoh demo)`,
+            channel: "dicatat", createdAt: transition.createdAt,
+          };
+        }
+        if (input.toStage === "selesai") {
+          idea.status = "selesai";
+          idea.progressPct = 100;
+          idea.onHold = false;
+        }
+      }
+      idea.transitions.push(transition);
+      touch(idea);
+      return ok({
+        idea: detailOf(idea), transition: clone(transition),
+        ...(idea.rejectionNotice && input.decision === "no_go" ? { rejectionNotice: clone(idea.rejectionNotice) } : {}),
+        ...(escalation ? { escalation: clone(escalation) } : {}),
+      });
+    },
+    async addInterview(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const interview: T.Interview = {
+        id: nextId("wawancara"), heldOn: input.heldOn, notes: input.notes,
+        interviewerId: input.interviewerId ?? DEMO_USER_ID, createdAt: new Date().toISOString(),
+      };
+      idea.interviews.push(interview);
+      touch(idea);
+      return ok({ interview: clone(interview) });
+    },
+    async saveScqa(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      idea.scqa = {
+        situation: input.situation ?? idea.scqa?.situation ?? "",
+        complication: input.complication ?? idea.scqa?.complication ?? "",
+        question: input.question ?? idea.scqa?.question ?? "",
+        answer: input.answer ?? idea.scqa?.answer ?? "",
+        updatedAt: new Date().toISOString(), updatedBy: DEMO_USER_ID,
+      };
+      touch(idea);
+      return ok({ scqa: clone(idea.scqa) });
+    },
+    async saveProgramDoc(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const prev = idea.programDoc;
+      idea.programDoc = {
+        problem: input.problem ?? prev?.problem ?? null,
+        goal: input.goal ?? prev?.goal ?? null,
+        targetMetrics: input.targetMetrics ?? prev?.targetMetrics ?? null,
+        scopeIn: input.scopeIn ?? prev?.scopeIn ?? null,
+        scopeOut: input.scopeOut ?? prev?.scopeOut ?? null,
+        costEstimateRp: input.costEstimateRp ?? prev?.costEstimateRp ?? null,
+        benefitEstimate: input.benefitEstimate ?? prev?.benefitEstimate ?? null,
+        bigPlanFlow: input.bigPlanFlow ?? prev?.bigPlanFlow ?? null,
+        bigPlanMilestones: input.bigPlanMilestones ?? prev?.bigPlanMilestones ?? null,
+        bigPlanBudgetRp: input.bigPlanBudgetRp ?? prev?.bigPlanBudgetRp ?? null,
+        updatedAt: new Date().toISOString(), updatedBy: DEMO_USER_ID,
+      };
+      touch(idea);
+      return ok({ programDoc: clone(idea.programDoc) });
+    },
+    async board(id) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      return ok({ sprints: clone(idea.sprints), backlog: clone(idea.backlog), tasks: clone(idea.tasks), risks: clone(idea.risks) });
+    },
+    async addSprint(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const sprint: T.Sprint = { id: nextId("sprint"), ...input };
+      idea.sprints.push(sprint); touch(idea);
+      return ok({ sprint: clone(sprint) });
+    },
+    async addBacklog(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const backlogItem: T.BacklogItem = {
+        id: nextId("backlog"), title: input.title, description: input.description ?? null,
+        sprintId: input.sprintId ?? null, position: input.position, status: input.status,
+      };
+      idea.backlog.push(backlogItem); touch(idea);
+      return ok({ backlogItem: clone(backlogItem) });
+    },
+    async addTask(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const task: T.Task = {
+        id: nextId("task"), title: input.title, backlogItemId: input.backlogItemId ?? null,
+        picUserId: input.picUserId ?? null, dueOn: input.dueOn ?? null, status: input.status,
+      };
+      idea.tasks.push(task); touch(idea);
+      return ok({ task: clone(task) });
+    },
+    async addRisk(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const risk: T.Risk = { id: nextId("risiko"), ...input };
+      idea.risks.push(risk); touch(idea);
+      return ok({ risk: clone(risk) });
+    },
+    async updateBacklog(id, itemId, input) {
+      const idea = find(id);
+      const item = idea?.backlog.find((b) => b.id === itemId);
+      if (!idea || !item) return notFound();
+      Object.assign(item, input); touch(idea);
+      return ok({ backlogItem: clone(item) });
+    },
+    async updateTask(id, taskId, input) {
+      const idea = find(id);
+      const task = idea?.tasks.find((t) => t.id === taskId);
+      if (!idea || !task) return notFound();
+      Object.assign(task, input); touch(idea);
+      return ok({ task: clone(task) });
+    },
+    async addScopeChange(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const scopeChange: T.ScopeChange = { id: nextId("scope"), ...input, status: "diajukan", decisionNote: null };
+      idea.scopeChanges.push(scopeChange); touch(idea);
+      return ok({ scopeChange: clone(scopeChange) });
+    },
+    async scopeChanges(id) {
+      const idea = find(id);
+      return idea ? ok({ scopeChanges: clone(idea.scopeChanges) }) : notFound();
+    },
+    async decideScopeChange(id, changeId, input) {
+      const idea = find(id);
+      const change = idea?.scopeChanges.find((c) => c.id === changeId);
+      if (!idea || !change) return notFound();
+      change.status = input.approve ? "disetujui" : "ditolak";
+      change.decisionNote = input.note ?? null;
+      touch(idea);
+      return ok({ scopeChange: clone(change) });
+    },
+    async monitoring(id) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const detail = detailOf(idea);
+      const plannedRp = idea.costEntries.filter((c) => c.kind === "rencana").reduce((a, c) => a + c.amountRp, 0);
+      const actualRp = idea.costEntries.filter((c) => c.kind === "realisasi").reduce((a, c) => a + c.amountRp, 0);
+      return ok({
+        plannedRp, actualRp,
+        costPct: plannedRp > 0 ? Math.round((actualRp / plannedRp) * 100) : null,
+        lateDays: lateDaysOf(idea),
+        rag: detail.ragView as T.RagView,
+        costEntries: clone(idea.costEntries),
+        weeklyReports: clone(idea.weeklyReports),
+      });
+    },
+    async addWeeklyReport(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const weeklyReport: T.WeeklyReport = {
+        id: nextId("weekly"), weekStart: input.weekStart, done: input.done, next: input.next,
+        blockers: input.blockers ?? "", demoable: input.demoable ?? "",
+      };
+      idea.weeklyReports.push(weeklyReport); touch(idea);
+      return ok({ weeklyReport: clone(weeklyReport) });
+    },
+    async addCostEntry(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const costEntry: T.CostEntry = { id: nextId("biaya"), ...input, note: input.note ?? null };
+      idea.costEntries.push(costEntry); touch(idea);
+      return ok({ costEntry: clone(costEntry) });
+    },
+    async setRagOverride(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      idea.ragOverride = { color: input.color, reason: input.reason };
+      touch(idea);
+      return ok({ rag: detailOf(idea).ragView as T.RagView });
+    },
+    async escalations(id) {
+      const idea = find(id);
+      return idea ? ok({ escalations: clone(idea.escalations) }) : notFound();
+    },
+    async createEscalation(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      const escalation: T.Escalation = {
+        id: nextId("eskalasi"), ideaId: idea.id, question: input.question,
+        requestedBy: DEMO_USER_ID, assigneeId: idea.atasanId, status: "terbuka",
+        decision: null, decidedAt: null, createdAt: new Date().toISOString(),
+      };
+      idea.escalations.push(escalation); touch(idea);
+      return ok({ escalation: clone(escalation) });
+    },
+    async decideEscalation(id, escId, input) {
+      const idea = find(id);
+      const escalation = idea?.escalations.find((e) => e.id === escId);
+      if (!idea || !escalation) return notFound();
+      escalation.status = "diputus";
+      escalation.decision = input.decision;
+      escalation.decidedAt = new Date().toISOString();
+      touch(idea);
+      return ok({ escalation: clone(escalation) });
+    },
+    async closing(id) {
+      const idea = find(id);
+      return idea ? ok({ closing: clone(idea.closing) }) : notFound();
+    },
+    async saveClosing(id, input) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      idea.closing = { ...idea.closing, ...input, preparedBy: idea.closing.preparedBy ?? DEMO_USER_ID };
+      touch(idea);
+      return ok({ closing: clone(idea.closing) });
+    },
+    async signOff(id) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      idea.closing = { ...idea.closing, signedOffBy: DEMO_USER_ID, signedOffAt: new Date().toISOString() };
+      touch(idea);
+      return ok({ closing: clone(idea.closing) });
+    },
+  };
+}

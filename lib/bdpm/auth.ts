@@ -1,4 +1,5 @@
 import { createBrowserClient } from "@/lib/supabase/browser";
+import { DEMO_SESSION_NAME, isDemoMode } from "./demo-mode";
 
 export type Session = {
   name: string;
@@ -206,9 +207,21 @@ export function createSupabaseAuth(
   };
 }
 
+/** Sesi contoh mode demo lokal; tidak menyentuh Supabase. */
+export function createDemoAuth(): BdpmAuth {
+  const session: Session = { name: DEMO_SESSION_NAME, identifier: "mode demo lokal" };
+  return {
+    async getSession() { return session; },
+    async signIn() { return { ok: true }; },
+    async signOut() { /* demo: tidak ada sesi asli yang diakhiri */ },
+    onChange() { return () => {}; },
+  };
+}
+
 let cachedAuth: BdpmAuth | null = null;
 
 export function getBdpmAuth(): BdpmAuth {
+  if (isDemoMode()) return (cachedAuth ??= createDemoAuth());
   return (cachedAuth ??= createSupabaseAuth(
     () => createBrowserClient() as unknown as SupabaseAuthLike,
   ));

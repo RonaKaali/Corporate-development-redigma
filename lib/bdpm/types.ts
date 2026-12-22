@@ -173,7 +173,23 @@ export interface Proposer {
   notes: string | null;
 }
 
-export interface IdeaSummary {
+export type ProjectKind = "produk_jualan" | "alat_internal" | "sistem" | "sop";
+export type ProjectPriority = "tinggi" | "sedang" | "rendah";
+
+/** Field objective proyek (transkrip Corporate Development). Opsional: API asli belum tentu mengisinya. */
+export interface ProjectObjective {
+  projectKind?: ProjectKind | null;
+  startsOn?: string | null;
+  targetOn?: string | null;
+  involvedDivisions?: string[];
+  recipientUser?: string | null;
+  priority?: ProjectPriority | null;
+  onHold?: boolean;
+  progressPct?: number | null;
+  picName?: string | null;
+}
+
+export interface IdeaSummary extends ProjectObjective {
   id: string;
   title: string;
   proposerName: string;
@@ -361,6 +377,10 @@ export interface DashboardResponse {
   byRag: Record<RagColor, number>;
   monthlyCost: MonthlyCost[];
   ideas: IdeaSummary[];
+  /** Laporan weekly terakhir per proyek. Opsional: diisi mode demo; API asli belum tentu mengisinya. */
+  weekly?: { ideaId: string; report: WeeklyReport }[];
+  /** Eskalasi terbuka lintas proyek. Opsional, sama seperti weekly. */
+  openEscalations?: Escalation[];
 }
 
 export interface BoardResponse {
@@ -393,14 +413,14 @@ export type ApiError =
   | { status: "unavailable" }
   | { status: "error" };
 
-export interface CreateIdeaInput {
+export interface CreateIdeaInput extends ProjectObjective {
   title: string;
   summary: string;
   proposer: { id: string } | { name: string; contact: string; organization?: string; notes?: string };
   atasanId?: string;
 }
 
-export interface UpdateIdeaInput {
+export interface UpdateIdeaInput extends ProjectObjective {
   title?: string;
   summary?: string;
   pmId?: string | null;

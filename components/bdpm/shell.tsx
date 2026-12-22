@@ -4,13 +4,15 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/bdpm/brand-logo";
-import { DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon } from "@/components/bdpm/nav-icons";
+import { DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon, WeeklyIcon } from "@/components/bdpm/nav-icons";
+import { DEMO_BANNER_TEXT, isDemoMode } from "@/lib/bdpm/demo-mode";
 import { getBdpmAuth, type Session } from "@/lib/bdpm/auth";
 import { BDPM_NAV, SIGN_OUT_LABEL } from "@/lib/bdpm/nav";
 
 const NAV_ICONS: Record<string, typeof DashboardIcon> = {
   "/bdpm": DashboardIcon,
   "/bdpm/pipeline": PipelineIcon,
+  "/bdpm/weekly": WeeklyIcon,
   "/bdpm/ide/baru": PlusIcon,
 };
 
@@ -40,6 +42,7 @@ export function BdpmShell({ session, children }: { session: Session; children: R
     if (cleanHref === "/bdpm/pipeline") {
       return cleanPath.startsWith("/bdpm/pipeline") || (cleanPath.startsWith("/bdpm/ide/") && !cleanPath.startsWith("/bdpm/ide/baru"));
     }
+    if (cleanHref === "/bdpm/weekly") return cleanPath.startsWith("/bdpm/weekly");
     return cleanPath === cleanHref;
   };
 
@@ -92,6 +95,11 @@ export function BdpmShell({ session, children }: { session: Session; children: R
             </button>
           </header>
           
+          {isDemoMode() ? (
+            <div className="border-b border-border bg-muted px-4 py-2 text-center text-xs font-semibold" role="status">
+              {DEMO_BANNER_TEXT}
+            </div>
+          ) : null}
           <div className="app-scroll">{children}</div>
           
           <nav className="bottom-nav" aria-label="Utama">

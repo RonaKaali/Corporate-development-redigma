@@ -1,24 +1,56 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BdpmPage, useLoad, LoadView, StageBadge, RagBadge } from "@/components/bdpm/common";
 import { EmptyState } from "@/components/bdpm/screen-state";
 import { DashboardCostRollup } from "@/components/bdpm/cost-rollup";
+import { ProjectTracker } from "@/components/bdpm/project-tracker";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import type { DashboardResponse, IdeaSummary } from "@/lib/bdpm/types";
 import { BOARD_STAGES, stageTitle, STATUS_LABELS } from "@/lib/bdpm/labels";
+import { PROJECT_STEPS } from "@/lib/bdpm/tracker";
 
 export function DashboardScreen() {
   const api = getBdpmApi();
   const loadState = useLoad(() => api.dashboard(), "dashboard");
   const router = useRouter();
+  const [step, setStep] = useState<number | null>(null);
+  const pickStep = (index: number) => {
+    setStep((current) => (current === index ? null : index));
+    document.getElementById("tracker-proyek")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <BdpmPage title="BD/PM Tracker">
       <LoadView state={loadState.state} reload={loadState.reload}>
         {(data: DashboardResponse) => (
           <div className="flex flex-col gap-4 min-w-0">
+            {/* Lima langkah proyek: klik untuk memfilter tracker di bawah */}
+            <nav aria-label="Lima langkah proyek" className="grid grid-cols-2 gap-2 min-w-0 md:grid-cols-5">
+              {PROJECT_STEPS.map((item, index) => {
+                const count = data.ideas.filter((idea) => item.stages.includes(idea.currentStage)).length;
+                const active = step === index;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => pickStep(index)}
+                    aria-pressed={active}
+                    className={`ocard flex min-w-0 flex-col items-start gap-1 text-left transition-colors hover:bg-muted/50 ${active ? "ring-2 ring-primary" : ""}`}
+                  >
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                      {index + 1}
+                    </span>
+                    <span className="text-sm font-bold leading-tight">{item.label}</span>
+                    <span className="text-xs text-muted-foreground leading-tight">{item.hint}</span>
+                    <span className="text-xs font-semibold">{count} proyek</span>
+                  </button>
+                );
+              })}
+            </nav>
+
             {/* Summary grids */}
             <div className="grid gap-3 md:grid-cols-3 min-w-0">
               {/* Status */}
@@ -139,6 +171,14 @@ export function DashboardScreen() {
                 </div>
               )}
             </div>
+
+            {/* Tracker proyek Corporate Development (tambahan di bawah dashboard utama) */}
+            <ProjectTracker
+              ideas={data.ideas}
+              stepStages={step === null ? null : PROJECT_STEPS[step].stages}
+              stepLabel={step === null ? null : PROJECT_STEPS[step].label}
+              onClearStep={() => setStep(null)}
+            />
           </div>
         )}
       </LoadView>

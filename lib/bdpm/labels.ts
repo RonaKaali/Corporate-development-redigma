@@ -3,6 +3,8 @@ import type {
   AllowedAction,
   Decision,
   IdeaStatus,
+  ProjectKind,
+  ProjectPriority,
   RagColor,
   Role,
   Stage,
@@ -55,6 +57,19 @@ export const RAG_LABELS: Record<RagColor, string> = {
   hijau: "Hijau",
   kuning: "Kuning",
   merah: "Merah",
+};
+
+export const PROJECT_KIND_LABELS: Record<ProjectKind, string> = {
+  produk_jualan: "Produk jualan",
+  alat_internal: "Alat internal",
+  sistem: "Sistem",
+  sop: "SOP",
+};
+
+export const PRIORITY_LABELS: Record<ProjectPriority, string> = {
+  tinggi: "Tinggi",
+  sedang: "Sedang",
+  rendah: "Rendah",
 };
 
 export const FIELD_LABELS: Record<string, string> = {

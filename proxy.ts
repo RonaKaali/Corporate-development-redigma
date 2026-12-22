@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { proxyDecision, redirectPathFor } from "@/lib/auth/proxy-access";
 import { refreshSession } from "@/lib/supabase/middleware";
+import { isDemoMode } from "@/lib/bdpm/demo-mode";
 
 export async function proxy(request: NextRequest) {
+  // Mode demo lokal: tanpa Supabase, tanpa auth guard. Default (demo mati) tidak berubah.
+  if (isDemoMode()) return NextResponse.next();
   const pathname = request.nextUrl.pathname;
   try {
     const { response, userId } = await refreshSession(request);

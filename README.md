@@ -26,6 +26,30 @@ pnpm install
 pnpm dev
 ```
 
+## Mode demo lokal (tanpa Supabase)
+
+Untuk melihat dan menilai dashboard di komputer lokal (mis. Antigravity di
+Windows) tanpa akses Supabase: mode ini memakai data contoh 7 proyek
+Corporate Development, tersimpan hanya di localStorage browser, dan
+ditandai banner "Mode demo lokal — data contoh, bukan data asli".
+Mode asli (Supabase) tetap default dan tidak berubah.
+
+Di terminal, dari folder repo ini:
+
+```powershell
+Copy-Item .env.example .env.local
+# buka .env.local, set: NEXT_PUBLIC_BDPM_DEMO=1
+pnpm install
+pnpm dev
+```
+
+Lalu buka http://localhost:3000/bdpm (dasbor tracker proyek) dan
+http://localhost:3000/bdpm/weekly (agenda weekly Kamis 12.00–13.00).
+Di macOS/Linux perintah salinnya: `cp .env.example .env.local`.
+Untuk kembali ke mode asli, kosongkan `NEXT_PUBLIC_BDPM_DEMO` di
+`.env.local` dan isi publishable key Supabase seperti bagian Develop.
+Jangan set `NEXT_PUBLIC_BDPM_DEMO=1` di production.
+
 ## Checks (same as CI)
 
 ```bash

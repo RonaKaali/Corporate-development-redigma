@@ -6,7 +6,8 @@ import { BdpmPage, Field, FormError } from "@/components/bdpm/common";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { errorMessage, issueMessage, readErrorMessage } from "@/lib/bdpm/messages";
 import { isOk } from "@/lib/bdpm/api";
-import type { Member } from "@/lib/bdpm/types";
+import type { Member, ProjectKind, ProjectPriority } from "@/lib/bdpm/types";
+import { PRIORITY_LABELS, PROJECT_KIND_LABELS } from "@/lib/bdpm/labels";
 
 
 export function IntakeScreen() {
@@ -20,6 +21,12 @@ export function IntakeScreen() {
   const [contact, setContact] = useState("");
   const [org, setOrg] = useState("");
   const [notes, setNotes] = useState("");
+  const [picName, setPicName] = useState("");
+  const [projectKind, setProjectKind] = useState<ProjectKind | "">("");
+  const [targetOn, setTargetOn] = useState("");
+  const [priority, setPriority] = useState<ProjectPriority | "">("");
+  const [divisions, setDivisions] = useState("");
+  const [recipientUser, setRecipientUser] = useState("");
 
   const [atasans, setAtasans] = useState<Member[]>([]);
   const [loadingAtasans, setLoadingAtasans] = useState(true);
@@ -129,6 +136,12 @@ export function IntakeScreen() {
         title: string;
         summary: string;
         atasanId?: string;
+        picName?: string | null;
+        projectKind?: ProjectKind | null;
+        targetOn?: string | null;
+        priority?: ProjectPriority | null;
+        involvedDivisions?: string[];
+        recipientUser?: string | null;
         proposer: {
           name: string;
           contact: string;
@@ -149,6 +162,14 @@ export function IntakeScreen() {
       if (atasanId) {
         payload.atasanId = atasanId;
       }
+      // Objective opsional: hanya dikirim bila diisi, agar alur lama tidak berubah.
+      if (picName.trim()) payload.picName = picName.trim();
+      if (projectKind) payload.projectKind = projectKind;
+      if (targetOn) payload.targetOn = targetOn;
+      if (priority) payload.priority = priority;
+      const divisionList = divisions.split(",").map((d) => d.trim()).filter(Boolean);
+      if (divisionList.length > 0) payload.involvedDivisions = divisionList;
+      if (recipientUser.trim()) payload.recipientUser = recipientUser.trim();
 
       const res = await api.createIdea(payload);
 
@@ -280,6 +301,40 @@ export function IntakeScreen() {
               placeholder="Catatan tambahan tentang pengusul..."
             />
           </Field>
+        </div>
+
+        <div className="border-t border-border pt-4 flex flex-col gap-3 min-w-0">
+          <h2 className="text-sm font-bold">Objective proyek (opsional)</h2>
+          <div className="grid min-w-0 gap-3 md:grid-cols-2">
+            <Field label="PIC" id="intake-pic">
+              <input id="intake-pic" className="field-input" value={picName} onChange={(e) => setPicName(e.target.value)} placeholder="cth. Mojo" />
+            </Field>
+            <Field label="Jenis proyek" id="intake-kind">
+              <select id="intake-kind" className="field-input" value={projectKind} onChange={(e) => setProjectKind(e.target.value as ProjectKind | "")}>
+                <option value="">Belum ditentukan</option>
+                {Object.entries(PROJECT_KIND_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Tanggal target" id="intake-target">
+              <input id="intake-target" type="date" className="field-input" value={targetOn} onChange={(e) => setTargetOn(e.target.value)} />
+            </Field>
+            <Field label="Prioritas" id="intake-priority">
+              <select id="intake-priority" className="field-input" value={priority} onChange={(e) => setPriority(e.target.value as ProjectPriority | "")}>
+                <option value="">Belum ditentukan</option>
+                {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Divisi terlibat (pisah koma)" id="intake-divisions">
+              <input id="intake-divisions" className="field-input" value={divisions} onChange={(e) => setDivisions(e.target.value)} placeholder="cth. Corporate Development, Advertiser" />
+            </Field>
+            <Field label="User penerima" id="intake-recipient">
+              <input id="intake-recipient" className="field-input" value={recipientUser} onChange={(e) => setRecipientUser(e.target.value)} placeholder="cth. Tim sales" />
+            </Field>
+          </div>
         </div>
 
         <button

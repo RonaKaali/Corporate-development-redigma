@@ -15,6 +15,7 @@ import { BoardSection } from "./pm-board";
 import { MonitoringSection } from "./pm-monitoring";
 import { ScopeChangeSection } from "./pm-scope";
 import { EscalationSection, ClosingSection } from "./pm-closing";
+import { ObjectivePanel } from "./objective-panel";
 
 function TransitionHistory({ id, version, members }: { id: string; version: number; members: Member[] }) {
   const api = getBdpmApi();
@@ -100,6 +101,8 @@ export function IdeaDetailScreen({ id }: { id: string }) {
                   </div>
                 </section>
 
+
+                <ObjectivePanel idea={idea} onSaved={refresh} />
 
                 {idea.rejectionNotice ? (
                   <section className="ocard" aria-labelledby="rejection-heading">
