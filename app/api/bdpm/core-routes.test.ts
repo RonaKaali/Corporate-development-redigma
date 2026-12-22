@@ -27,6 +27,7 @@ const repo = vi.hoisted(() => ({
   getIdeaDetail: vi.fn(),
   createIdea: vi.fn(),
   updateIdea: vi.fn(),
+  deleteIdea: vi.fn(),
   getStageContext: vi.fn(),
   listTransitions: vi.fn(),
   applyTransition: vi.fn(),
@@ -161,6 +162,28 @@ describe("bdpm core routes", () => {
     const done = await PATCH(jsonRequest(`/api/bdpm/ideas/${IDEA_ID}`, "PATCH", { pmId: PM_ID }), params({ id: IDEA_ID }));
     expect(done.status).toBe(200);
     expect(repo.updateIdea).toHaveBeenCalledWith(db, IDEA_ID, { pmId: PM_ID });
+  });
+
+  it("PATCH /ideas/[id] lets any atasan edit, even when not the assigned atasan", async () => {
+    const { PATCH } = await import("./ideas/[id]/route");
+    as({ ...atasanActor, userId: "atasan-lain" });
+    repo.getStageContext.mockResolvedValue(ideaAt("pelaksanaan"));
+    const res = await PATCH(jsonRequest(`/api/bdpm/ideas/${IDEA_ID}`, "PATCH", { title: "Baru" }), params({ id: IDEA_ID }));
+    expect(res.status).toBe(200);
+  });
+
+  it("DELETE /ideas/[id] is atasan-only and maps database refusals", async () => {
+    const { DELETE } = await import("./ideas/[id]/route");
+    const call = () => DELETE(jsonRequest(`/api/bdpm/ideas/${IDEA_ID}`, "DELETE"), params({ id: IDEA_ID }));
+    as(bdActor);
+    expect((await call()).status).toBe(403);
+    expect(repo.deleteIdea).not.toHaveBeenCalled();
+    as(atasanActor);
+    const ok = await call();
+    expect(await ok.json()).toEqual({ status: "ok", deleted: IDEA_ID });
+    expect(repo.deleteIdea).toHaveBeenCalledWith(db, IDEA_ID);
+    repo.deleteIdea.mockRejectedValue(new BdpmDbError({ code: "P0002", message: "proyek tidak ditemukan" }));
+    expect((await call()).status).toBe(404);
   });
 
   it("GET /ideas/[id]/transitions lists the audit trail", async () => {

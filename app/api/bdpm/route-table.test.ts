@@ -15,6 +15,7 @@ const CONTRACT: [string, string][] = [
   ["POST", "/ideas"],
   ["GET", "/ideas/[id]"],
   ["PATCH", "/ideas/[id]"],
+  ["DELETE", "/ideas/[id]"],
   ["GET", "/ideas/[id]/transitions"],
   ["POST", "/ideas/[id]/transitions"],
   ["POST", "/ideas/[id]/interviews"],

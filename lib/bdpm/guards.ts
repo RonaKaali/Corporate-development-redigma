@@ -42,7 +42,9 @@ export function isAssigned(idea: StageContext, actor: Actor, role: Role): boolea
 export function writeBlock(window: WriteWindow, idea: StageContext, actor: Actor): WriteBlock | null {
   if (idea.status !== "aktif") return { reason: "read_only" };
   const rule = WINDOWS[window];
-  if (!rule.roles.some((role) => isAssigned(idea, actor, role))) return { reason: null };
+  // Atasan boleh mengubah data proyek mana pun (bukan hanya yang ditugaskan kepadanya).
+  const anyAtasan = window === "ideaPatch" && actor.roles.includes("atasan");
+  if (!anyAtasan && !rule.roles.some((role) => isAssigned(idea, actor, role))) return { reason: null };
   if (!rule.stages.includes(idea.currentStage)) return { reason: "stage_locked" };
   return null;
 }

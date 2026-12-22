@@ -432,6 +432,11 @@ export async function updateIdea(db: BdpmDb, ideaId: string, input: UpdateIdeaIn
   await oneRow(db.from("ideas").update(toDbRow(input)).eq("id", ideaId).select("id").maybeSingle());
 }
 
+/** Hapus proyek beserta seluruh isinya lewat RPC (database menolak bila bukan atasan). */
+export async function deleteIdea(db: BdpmDb, ideaId: string): Promise<void> {
+  await rpcData(db.rpc("delete_idea", { p_idea_id: ideaId }));
+}
+
 export async function listTransitions(db: BdpmDb, ideaId: string): Promise<StageTransition[]> {
   const found = await rows(
     db.from("stage_transitions").select(columns(TRANSITION)).eq("idea_id", ideaId).order("created_at", { ascending: true }),
