@@ -188,3 +188,34 @@ di tabel ide pada database asli (migrasi + validator API belum dibuat; mode asli
 - Audit push GitHub otomatis per proyek (butuh token GitHub di server) — sementara berupa link ke halaman commit.
 - Migrasi kolom `workplan jsonb` + validator API untuk mode asli (butuh persetujuan atasan/Data IT).
 - Akses untuk semua SPV/HO (perlu member & peran di Supabase).
+
+---
+
+# Tambahan 22 Desember 2026 (siang) — Rombak gaya Super App + pipeline 5 langkah + operasional
+
+## Tampilan (gaya Redigma Super App)
+- Sidebar navy gelap seperti Super App, menu aktif berupa pil biru, logo Re.digma putih-kuning.
+- Kanvas abu sejuk `#e9edf3`, kartu putih membulat (rounded-3xl) dengan bayangan, aksen biru `#07569D` & kuning `#FEC701`.
+- Font sama dengan Super App (self-hosted di `public/fonts`): Funnel Display untuk judul, Roboto untuk teks.
+- Tombol utama biru, tombol "Ide baru" kuning, chip/badge/tabel/form disamakan.
+
+## Pipeline = 5 langkah
+Kolom: Ide Masuk → Inisiasi → Perencanaan → Pelaksanaan → Pemantauan & Penutupan (sama dengan dasbor).
+Kartu ala kanban Super App: tahap rinci, Hold / Perlu update / RAG, langkah alur kerja sekarang, chip PIC berwarna,
+tanggal target (kuning ≤ 7 hari, merah bila telat), progress bar. Filter cari & PIC, tombol tampilkan/sembunyikan yang selesai,
+"Tidak dilanjutkan" dilipat di bawah.
+
+## Fitur operasional baru
+- **Dasbor**: kartu sapaan + angka (berjalan, hold, perlu tindakan, rata-rata progress) + jadwal weekly berikutnya.
+- **Perlu tindakan**: satu baris per proyek — terlambat, target ≤ 7 hari, tanpa PIC, hold tanpa alasan,
+  pemantauan > 2 minggu, kejelasan ide belum lengkap, tidak ada update > 7 hari (hanya proyek yang sudah dikerjakan).
+- **Beban kerja PIC**: jumlah proyek jalan/hold per orang, rata-rata progress (nama gabungan "Hilal & Mojo" dihitung ke dua orang).
+- **Timeline proyek**: batang mulai→target, garis hari ini, warna telat/hold/selesai, progress di dalam batang.
+- **Weekly**: notulen keputusan per proyek (Lanjut / Hold / Usul stop + alasan + oleh) — Hold langsung mengubah status hold;
+  bagian terpisah untuk "Ide masuk & inisiasi"; **Salin ringkasan** untuk ditempel ke grup WhatsApp.
+- **Detail proyek**: kepala proyek (PIC, target, progress), tab Ringkasan / Rencana kerja / Dokumen BD / Eksekusi PM / Riwayat,
+  panel "Lima langkah proyek" di samping, riwayat keputusan weekly di kartu Keputusan.
+
+## Verifikasi
+- `pnpm test` 277 lulus, `pnpm typecheck` & `pnpm lint` bersih, `pnpm build` (demo) sukses,
+  dicoba di browser desktop 1440px & HP 390px tanpa error.
