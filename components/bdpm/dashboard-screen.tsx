@@ -7,11 +7,12 @@ import { BdpmPage, useLoad, LoadView } from "@/components/bdpm/common";
 import { EmptyState } from "@/components/bdpm/screen-state";
 import { DashboardCostRollup } from "@/components/bdpm/cost-rollup";
 import { ProjectTracker } from "@/components/bdpm/project-tracker";
-import { AlertIcon, CalendarIcon, ChartIcon, PlusIcon, UsersIcon, picColor } from "@/components/bdpm/ui-bits";
+import { TimelineCard } from "@/components/bdpm/timeline-card";
+import { AlertIcon, CalendarIcon, PlusIcon, UsersIcon, picColor } from "@/components/bdpm/ui-bits";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import type { DashboardResponse, IdeaSummary } from "@/lib/bdpm/types";
 import { PROJECT_STEPS, formatTanggalId, progressValue } from "@/lib/bdpm/tracker";
-import { attentionItems, buildTimeline, groupAttention, picWorkload, stepIndexOf, type AttentionItem } from "@/lib/bdpm/ops";
+import { attentionItems, groupAttention, picWorkload, stepIndexOf, type AttentionItem } from "@/lib/bdpm/ops";
 import { nextWeeklyMeeting, todayWib } from "@/lib/bdpm/workplan";
 
 function greeting(now = new Date()): string {
@@ -177,60 +178,6 @@ function WorkloadCard({ ideas, today }: { ideas: IdeaSummary[]; today: string })
             );
           })}
         </ul>
-      )}
-    </section>
-  );
-}
-
-function TimelineCard({ ideas, today }: { ideas: IdeaSummary[]; today: string }) {
-  const t = buildTimeline(ideas, today);
-  return (
-    <section className="ocard min-w-0" aria-labelledby="timeline">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="timeline" className="flex items-center gap-2 text-base font-bold">
-          <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 text-amber-600"><ChartIcon className="h-4 w-4" /></span>
-          Timeline proyek
-        </h2>
-        {t ? (
-          <span className="text-xs text-muted-foreground">
-            {formatTanggalId(t.start)} – {formatTanggalId(t.end)}
-          </span>
-        ) : null}
-      </div>
-      {!t ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Isi tanggal mulai & target di proyek untuk melihat timeline.</p>
-      ) : (
-        <div className="mt-3 flex flex-col gap-2">
-          {t.rows.map(({ idea, left, width, late }) => {
-            const p = progressValue(idea);
-            const tone = idea.status === "selesai" ? "bg-emerald-400" : idea.onHold ? "bg-slate-300" : late ? "bg-red-400" : "bg-[#07569D]";
-            return (
-              <div key={idea.id} className="grid min-w-0 grid-cols-[minmax(110px,170px)_1fr] items-center gap-3">
-                <Link href={`/bdpm/ide/${idea.id}`} className="link truncate text-[13px]" title={idea.title}>{idea.title}</Link>
-                <div className="relative h-6 rounded-lg bg-slate-50">
-                  {t.todayPct != null ? (
-                    <span className="absolute inset-y-[-4px] w-px bg-[#FEC701]" style={{ left: `${t.todayPct}%` }} aria-hidden />
-                  ) : null}
-                  <span
-                    className={`absolute top-1 h-4 overflow-hidden rounded-md ${tone}`}
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                    title={`${formatTanggalId(idea.startsOn)} → ${formatTanggalId(idea.targetOn)}`}
-                  >
-                    {p != null ? <span className="block h-full bg-white/35" style={{ width: `${p}%` }} /> : null}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-          <p className="mt-1 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1"><span className="h-2 w-3 rounded bg-[#07569D]" /> berjalan</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-3 rounded bg-red-400" /> lewat target</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-3 rounded bg-slate-300" /> hold</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-3 rounded bg-emerald-400" /> selesai</span>
-            <span className="flex items-center gap-1"><span className="h-3 w-px bg-[#FEC701]" /> hari ini</span>
-            <span>bagian terang = progress</span>
-          </p>
-        </div>
       )}
     </section>
   );

@@ -150,21 +150,46 @@ export interface TimelineRow {
   late: boolean;
 }
 
+export interface TimelineTick {
+  date: string;
+  pct: number;
+  label: string;
+}
+
 export interface Timeline {
   start: string;
   end: string;
   todayPct: number | null;
   rows: TimelineRow[];
+  /** awal tiap bulan (garis tebal + nama bulan) */
+  months: TimelineTick[];
+  /** tiap Senin (garis tipis + tanggal) */
+  weeks: TimelineTick[];
 }
 
-/** Proyek aktif/selesai yang punya tanggal mulai & target. null bila tidak ada sama sekali. */
+const MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
+function monthEnd(d: string): string {
+  const [y, m] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/**
+ * Timeline proyek aktif/selesai yang punya tanggal mulai & target. Rentang dibulatkan
+ * ke awal/akhir bulan supaya sumbu tanggal rapi. null bila tidak ada sama sekali.
+ */
 export function buildTimeline(ideas: readonly IdeaSummary[], today: string): Timeline | null {
   const dated = ideas.filter((i) => i.startsOn && i.targetOn && i.status !== "tidak_dilanjutkan");
   if (dated.length === 0) return null;
   const starts = dated.map((i) => i.startsOn!.slice(0, 10));
   const ends = dated.map((i) => i.targetOn!.slice(0, 10));
-  const start = [...starts, today].sort()[0];
-  const end = [...ends, today].sort().at(-1)!;
+  const start = monthStart([...starts, today].sort()[0]);
+  const end = monthEnd([...ends, today].sort().at(-1)!);
   const span = Math.max(1, daysBetween(start, end));
   const pct = (d: string) => Math.min(100, Math.max(0, (daysBetween(start, d) / span) * 100));
   const rows = dated
@@ -174,12 +199,23 @@ export function buildTimeline(ideas: readonly IdeaSummary[], today: string): Tim
       return {
         idea,
         left,
-        width: Math.max(2, right - left),
+        width: Math.max(1.5, right - left),
         late: idea.status === "aktif" && !idea.onHold && daysBetween(today, idea.targetOn!) < 0,
       };
     })
-    .sort((a, b) => a.left - b.left);
-  return { start, end, todayPct: pct(today), rows };
+    .sort((a, b) => a.idea.targetOn!.localeCompare(b.idea.targetOn!) || a.left - b.left);
+
+  const months: TimelineTick[] = [];
+  for (let d = start; d <= end; d = addDays(monthEnd(d), 1)) {
+    const [y, m] = d.split("-").map(Number);
+    months.push({ date: d, pct: pct(d), label: `${MONTHS_ID[m - 1]} ${y}` });
+  }
+  const weeks: TimelineTick[] = [];
+  const first = new Date(`${start}T00:00:00Z`).getUTCDay(); // 1 = Senin
+  for (let d = addDays(start, (8 - first) % 7); d <= end; d = addDays(d, 7)) {
+    weeks.push({ date: d, pct: pct(d), label: String(Number(d.slice(8, 10))) });
+  }
+  return { start, end, todayPct: pct(today), rows, months, weeks };
 }
 
 // ---------------------------------------------------------------------------

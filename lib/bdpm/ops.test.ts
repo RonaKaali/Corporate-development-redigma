@@ -77,7 +77,12 @@ describe("operasional", () => {
     expect(t.rows).toHaveLength(2);
     expect(t.rows[0]).toMatchObject({ left: 0, late: true });
     expect(Math.round(t.rows[1].left)).toBe(33);
+    expect(t.months).toEqual([{ date: "2026-12-01", pct: 0, label: "Des 2026" }]);
+    expect(t.weeks.map((w) => w.date)).toEqual(["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
     expect(buildTimeline([idea({})], TODAY)).toBeNull();
+    const multi = buildTimeline([idea({ id: "4", startsOn: "2026-11-10", targetOn: "2027-01-15" })], TODAY)!;
+    expect([multi.start, multi.end]).toEqual(["2026-11-01", "2027-01-31"]);
+    expect(multi.months.map((m) => m.label)).toEqual(["Nov 2026", "Des 2026", "Jan 2027"]);
   });
 
   it("ringkasan weekly berisi proyek, keputusan rapat hari itu, dan proyek selesai", () => {
