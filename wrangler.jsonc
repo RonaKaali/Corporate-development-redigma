@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Nama Worker di Cloudflare = nama subdomain: corporate-development-redigma.<akun>.workers.dev
+  // Nama Worker di Cloudflare = nama subdomain: corporate-development-redigma.redigma-cd.workers.dev
   "name": "corporate-development-redigma",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
