@@ -24,7 +24,7 @@ const WINDOWS: Record<WriteWindow, { roles: readonly Role[]; stages: readonly St
   interviews: { roles: ["bd"], stages: ["wawancara", "saring"] },
   scqa: { roles: ["bd"], stages: ["validasi_scqa", "keputusan"] },
   programDoc: { roles: ["bd", "pm"], stages: ["validasi_scqa", "keputusan", "dokumen_kejelasan"] },
-  ideaPatch: { roles: ["bd", "atasan"], stages: ACTIVE_STAGES },
+  ideaPatch: { roles: ["bd", "pm", "atasan"], stages: ACTIVE_STAGES },
   board: { roles: ["pm"], stages: BOARD_STAGES },
   closing: { roles: ["pm"], stages: ["penutupan"] },
   signOff: { roles: ["atasan"], stages: ["penutupan"] },

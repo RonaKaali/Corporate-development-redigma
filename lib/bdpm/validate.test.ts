@@ -226,3 +226,33 @@ describe("bdpm validate", () => {
   })
 })
 
+
+describe("field objective & rencana kerja (Corporate Development)", () => {
+  it("ubah ide menerima objective + workplan yang dirapikan", () => {
+    const out = parseUpdateIdea({
+      projectKind: "alat_internal",
+      targetOn: "2026-12-31",
+      involvedDivisions: [" ADV ", "CS", "ADV"],
+      onHold: true,
+      progressPct: 79.6,
+      picName: "Mojo",
+      workplan: { holdReason: "Fokus UNISA", steps: [{ title: "Observasi", done: true, doneOn: "2026-12-01" }], hacker: "<x>" },
+    });
+    expect(out).toMatchObject({ projectKind: "alat_internal", involvedDivisions: ["ADV", "CS"], onHold: true, progressPct: 80 });
+    expect(out.workplan).toMatchObject({ holdReason: "Fokus UNISA", steps: [{ title: "Observasi", done: true }] });
+    expect(out.workplan as unknown as Record<string, unknown>).not.toHaveProperty("hacker");
+  });
+
+  it("menolak nilai objective yang salah", () => {
+    expect(() => parseUpdateIdea({ projectKind: "lain" })).toThrow(BdpmInputError);
+    expect(() => parseUpdateIdea({ progressPct: 120 })).toThrow(BdpmInputError);
+    expect(() => parseUpdateIdea({ targetOn: "31-12-2026" })).toThrow(BdpmInputError);
+    expect(() => parseUpdateIdea({ workplan: "teks" })).toThrow(BdpmInputError);
+    expect(() => parseUpdateIdea({ workplan: { updates: Array.from({ length: 3000 }, (_, i) => ({ on: "2026-12-01", note: "x".repeat(100), id: String(i) })) } })).toThrow(BdpmInputError);
+  });
+
+  it("buat ide boleh membawa objective", () => {
+    const out = parseCreateIdea({ title: "Ide", proposer: { name: "A", contact: "a@b.c" }, priority: "tinggi", picName: "Hilal" });
+    expect(out).toMatchObject({ priority: "tinggi", picName: "Hilal" });
+  });
+});

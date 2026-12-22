@@ -1,4 +1,5 @@
 import { STAGES } from "./types";
+import { normalizeWorkplan } from "./workplan";
 import type {
   BacklogInput,
   ClosingInput,
@@ -178,10 +179,60 @@ function run<T>(body: unknown, fields: Record<string, Field>, partial: boolean, 
   return out as T;
 }
 
+const PROJECT_KINDS = ["produk_jualan", "alat_internal", "sistem", "sop"] as const;
+const PRIORITIES = ["tinggi", "sedang", "rendah"] as const;
+/** Batas ukuran rencana kerja (JSON) supaya satu baris ide tidak membengkak. */
+export const MAX_WORKPLAN_BYTES = 200_000;
+
+const percent: Check = (value, path, issues) => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
+    issues.push({ path, message: "harus angka 0-100" });
+    return undefined;
+  }
+  return Math.round(value);
+};
+
+const textList: Check = (value, path, issues) => {
+  if (!Array.isArray(value) || value.length > 30 || value.some((v) => typeof v !== "string" || v.trim().length > SHORT)) {
+    issues.push({ path, message: "harus daftar teks (maks 30)" });
+    return undefined;
+  }
+  return [...new Set(value.map((v: string) => v.trim()).filter(Boolean))];
+};
+
+/** Rencana kerja dirapikan dengan normalizeWorkplan (bentuk tetap) lalu dicek ukurannya. */
+const workplan: Check = (value, path, issues) => {
+  if (value === null) return null;
+  if (!isObj(value)) {
+    issues.push({ path, message: "harus objek" });
+    return undefined;
+  }
+  const clean = normalizeWorkplan(value);
+  if (JSON.stringify(clean).length > MAX_WORKPLAN_BYTES) {
+    issues.push({ path, message: "rencana kerja terlalu besar" });
+    return undefined;
+  }
+  return clean;
+};
+
+/** Field objective proyek (transkrip Corporate Development) — sama untuk buat & ubah ide. */
+const objectiveFields: Record<string, Field> = {
+  projectKind: opt(nullable(oneOf(PROJECT_KINDS))),
+  startsOn: opt(nullable(date)),
+  targetOn: opt(nullable(date)),
+  involvedDivisions: opt(textList),
+  recipientUser: opt(nullable(text(SHORT, false))),
+  priority: opt(nullable(oneOf(PRIORITIES))),
+  onHold: opt(bool),
+  progressPct: opt(nullable(percent)),
+  picName: opt(nullable(text(SHORT, false))),
+  workplan: opt(workplan),
+};
+
 export function parseCreateIdea(body: unknown): CreateIdeaInput {
   return run<CreateIdeaInput>(
     body,
-    { title: req(text(SHORT, true)), summary: opt(text(LONG, false), ""), atasanId: opt(uuid) },
+    { title: req(text(SHORT, true)), summary: opt(text(LONG, false), ""), atasanId: opt(uuid), ...objectiveFields },
     false,
     (out, issues) => {
       const proposer = isObj(body) ? body.proposer : undefined;
@@ -216,6 +267,7 @@ export function parseUpdateIdea(body: unknown): UpdateIdeaInput {
       summary: opt(text(LONG, false)),
       pmId: opt(nullable(uuid)),
       atasanId: opt(uuid),
+      ...objectiveFields,
     },
     true,
   );
