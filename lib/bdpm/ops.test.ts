@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attentionItems, buildTimeline, groupAttention, isStale, picWorkload, splitPicNames, stepIndexOf, weeklySummaryText } from "./ops";
+import { actionHref, attentionActions, attentionItems, buildTimeline, groupAttention, isStale, picWorkload, splitPicNames, stepIndexOf, weeklySummaryText } from "./ops";
 import { emptyWorkplan } from "./workplan";
 import type { IdeaSummary } from "./types";
 
@@ -105,5 +105,28 @@ describe("operasional", () => {
     expect(text).toContain("Alasan hold: Fokus UNISA");
     expect(text).toContain("Keputusan: Hold — tunggu UNISA");
     expect(text).toContain("Selesai (sudah dipakai user): Susu Kuda");
+  });
+});
+
+describe("tombol perlu tindakan", () => {
+  it("tiap jenis catatan punya tombol, label ganda dibuang", () => {
+    const acts = attentionActions(["follow_up", "terlambat", "tanpa_pic", "kejelasan_kurang"]);
+    expect(acts.map((a) => a.label)).toEqual(["Tulis update", "Ubah target", "Tunjuk PIC", "Jawab kejelasan"]);
+  });
+  it("alamat tombol membuka tab & bagian yang tepat", () => {
+    const [hold] = attentionActions(["hold_tanpa_alasan"]);
+    const [pantau] = attentionActions(["lewat_pantau"]);
+    const [telat] = attentionActions(["terlambat"]);
+    if (hold.kind !== "open" || pantau.kind !== "open" || telat.kind !== "open") throw new Error("harus open");
+    expect(actionHref("id1", hold)).toBe("/bdpm/proyek/id1?fokus=wp-hold");
+    expect(actionHref("id1", pantau)).toBe("/bdpm/proyek/id1?tab=kerja&fokus=wp-handover");
+    expect(actionHref("id1", telat)).toBe("/bdpm/proyek/id1?edit=1");
+  });
+  it("kelompok perhatian menyimpan jenisnya", () => {
+    const grouped = groupAttention([
+      { ideaId: "a", title: "A", kind: "follow_up", label: "x", severity: "sedang" },
+      { ideaId: "a", title: "A", kind: "tanpa_pic", label: "y", severity: "tinggi" },
+    ]);
+    expect(grouped[0]).toMatchObject({ severity: "tinggi", kinds: ["follow_up", "tanpa_pic"] });
   });
 });

@@ -255,14 +255,75 @@ export function weeklySummaryText(ideas: readonly IdeaSummary[], meetingDate: st
   return lines.join("\n");
 }
 
+export interface AttentionGroup {
+  ideaId: string;
+  title: string;
+  severity: AttentionItem["severity"];
+  labels: string[];
+  kinds: AttentionKind[];
+}
+
 /** Catatan perhatian dikelompokkan per proyek (satu baris per proyek). */
-export function groupAttention(items: readonly AttentionItem[]): { ideaId: string; title: string; severity: AttentionItem["severity"]; labels: string[] }[] {
-  const map = new Map<string, { ideaId: string; title: string; severity: AttentionItem["severity"]; labels: string[] }>();
+export function groupAttention(items: readonly AttentionItem[]): AttentionGroup[] {
+  const map = new Map<string, AttentionGroup>();
   for (const it of items) {
-    const row = map.get(it.ideaId) ?? { ideaId: it.ideaId, title: it.title, severity: it.severity, labels: [] };
+    const row = map.get(it.ideaId) ?? { ideaId: it.ideaId, title: it.title, severity: it.severity, labels: [], kinds: [] };
     row.labels.push(it.label);
+    if (!row.kinds.includes(it.kind)) row.kinds.push(it.kind);
     if (it.severity === "tinggi") row.severity = "tinggi";
     map.set(it.ideaId, row);
   }
   return [...map.values()].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+}
+
+// ---------------------------------------------------------------------------
+// Tombol tindakan untuk tiap catatan "Perlu tindakan"
+// ---------------------------------------------------------------------------
+
+export type DetailTabKey = "ringkasan" | "kerja" | "bd" | "pm" | "riwayat";
+
+const DETAIL_TABS: readonly DetailTabKey[] = ["ringkasan", "kerja", "bd", "pm", "riwayat"];
+
+export function isDetailTab(value: string | undefined): value is DetailTabKey {
+  return !!value && (DETAIL_TABS as readonly string[]).includes(value);
+}
+
+export type AttentionAction =
+  /** Tulis update progres langsung dari dashboard (jendela cepat). */
+  | { kind: "quick_update"; label: string }
+  /** Buka detail proyek di tab & bagian yang tepat (fokus = id judul kartu), atau langsung mode edit. */
+  | { kind: "open"; label: string; tab: DetailTabKey; focus?: string; edit?: boolean };
+
+const ACTIONS: Record<AttentionKind, AttentionAction> = {
+  follow_up: { kind: "quick_update", label: "Tulis update" },
+  terlambat: { kind: "open", label: "Ubah target", tab: "ringkasan", edit: true },
+  deadline_dekat: { kind: "open", label: "Cek alur kerja", tab: "kerja", focus: "wp-flow" },
+  hold_tanpa_alasan: { kind: "open", label: "Isi alasan hold", tab: "ringkasan", focus: "wp-hold" },
+  lewat_pantau: { kind: "open", label: "Serah terima", tab: "kerja", focus: "wp-handover" },
+  kejelasan_kurang: { kind: "open", label: "Jawab kejelasan", tab: "ringkasan", focus: "wp-clarity" },
+  tanpa_pic: { kind: "open", label: "Tunjuk PIC", tab: "ringkasan", edit: true },
+};
+
+export function attentionAction(kind: AttentionKind): AttentionAction {
+  return ACTIONS[kind];
+}
+
+/** Tombol untuk satu baris: urut sesuai catatannya, tanpa label ganda. */
+export function attentionActions(kinds: readonly AttentionKind[]): AttentionAction[] {
+  const out: AttentionAction[] = [];
+  for (const kind of kinds) {
+    const action = ACTIONS[kind];
+    if (!out.some((a) => a.label === action.label)) out.push(action);
+  }
+  return out;
+}
+
+/** Alamat detail proyek dengan tab/fokus/edit (dipakai tombol tindakan). */
+export function actionHref(ideaId: string, action: Extract<AttentionAction, { kind: "open" }>): string {
+  const q = new URLSearchParams();
+  if (action.edit) q.set("edit", "1");
+  if (action.tab !== "ringkasan") q.set("tab", action.tab);
+  if (action.focus) q.set("fokus", action.focus);
+  const suffix = q.size ? `?${q}` : "";
+  return `/bdpm/proyek/${encodeURIComponent(ideaId)}${suffix}`;
 }
