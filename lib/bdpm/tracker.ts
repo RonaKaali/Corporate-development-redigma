@@ -1,4 +1,5 @@
 import type { IdeaStatus, IdeaSummary, Stage } from "./types";
+import { workflowProgress } from "./workplan";
 
 export type TrackerStatusFilter = "semua" | IdeaStatus | "hold";
 
@@ -55,9 +56,14 @@ export function trackerPicOptions(ideas: IdeaSummary[]): string[] {
   return [...names].sort((a, b) => a.localeCompare(b, "id"));
 }
 
-/** Progress 0–100 yang aman ditampilkan; null bila belum diisi. */
+/**
+ * Progress 0–100 yang aman ditampilkan. Progress isian manual didahulukan;
+ * bila kosong, dihitung dari alur kerja (langkah selesai / total). null bila keduanya kosong.
+ */
 export function progressValue(idea: IdeaSummary): number | null {
-  if (idea.progressPct == null || Number.isNaN(idea.progressPct)) return null;
+  if (idea.progressPct == null || Number.isNaN(idea.progressPct)) {
+    return workflowProgress(idea.workplan?.steps);
+  }
   return Math.min(100, Math.max(0, Math.round(idea.progressPct)));
 }
 

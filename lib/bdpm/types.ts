@@ -176,8 +176,68 @@ export interface Proposer {
 export type ProjectKind = "produk_jualan" | "alat_internal" | "sistem" | "sop";
 export type ProjectPriority = "tinggi" | "sedang" | "rendah";
 
+/** Orang yang terlibat per divisi (cth. ADV: siapa, CS: siapa) — ditentukan sejak awal proyek. */
+export interface WorkplanPerson {
+  division: string;
+  name: string;
+}
+
+/** Satu langkah alur kerja. Langkah dikerjakan berurutan: yang selesai selalu di depan. */
+export interface WorkplanStep {
+  id: string;
+  title: string;
+  done: boolean;
+  doneOn: string | null;
+}
+
+/** Catatan update progres (pengganti daily): tanggal, isi, oleh siapa. */
+export interface WorkplanUpdate {
+  id: string;
+  on: string;
+  note: string;
+  by: string;
+}
+
+/** Wawancara kejelasan ide: objektif, sumber, sudah ada yang berhasil, kebutuhan user. */
+export interface WorkplanClarity {
+  objective: string;
+  source: string;
+  provenElsewhere: string;
+  userNeed: string;
+}
+
+/** Serah terima: demo ke user, pantau 1–2 minggu, dipakai user, maintenance ke Data IT. */
+export interface WorkplanHandover {
+  demoToUserOn: string | null;
+  usedByUser: boolean;
+  maintenanceToDataIt: boolean;
+  notes: string;
+}
+
+/**
+ * Rencana kerja proyek (transkrip Corporate Development 17 Des 2026).
+ * Disimpan utuh sebagai satu objek supaya nanti cukup satu kolom jsonb di database asli.
+ */
+export interface ProjectWorkplan {
+  ideaSource: string;
+  ideaReceivedBy: string;
+  clarity: WorkplanClarity;
+  objectiveStatement: string;
+  budgetRp: number | null;
+  people: WorkplanPerson[];
+  steps: WorkplanStep[];
+  updates: WorkplanUpdate[];
+  repoUrl: string;
+  holdReason: string;
+  holdDecidedBy: string;
+  holdSince: string | null;
+  parentIdeaId: string | null;
+  handover: WorkplanHandover;
+}
+
 /** Field objective proyek (transkrip Corporate Development). Opsional: API asli belum tentu mengisinya. */
 export interface ProjectObjective {
+  workplan?: ProjectWorkplan | null;
   projectKind?: ProjectKind | null;
   startsOn?: string | null;
   targetOn?: string | null;
