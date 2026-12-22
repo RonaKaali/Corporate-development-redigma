@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { RagBadge, StageBadge } from "@/components/bdpm/common";
+import { PicChips, ProgressBar } from "@/components/bdpm/ui-bits";
 import { BOARD_STAGES, PRIORITY_LABELS, STATUS_LABELS, stageTitle } from "@/lib/bdpm/labels";
 import {
   filterTrackerIdeas,
@@ -13,7 +14,8 @@ import {
   type TrackerStatusFilter,
 } from "@/lib/bdpm/tracker";
 import type { IdeaSummary, Stage } from "@/lib/bdpm/types";
-import { needsFollowUp, normalizeWorkplan, todayWib } from "@/lib/bdpm/workplan";
+import { todayWib } from "@/lib/bdpm/workplan";
+import { isStale } from "@/lib/bdpm/ops";
 
 /** Tabel tracker proyek: PIC, tahap, progress %, tanggal mulai/target, prioritas, status/hold, RAG. */
 export function ProjectTracker({
@@ -42,7 +44,7 @@ export function ProjectTracker({
   return (
     <section id="tracker-proyek" className="ocard flex min-w-0 flex-col gap-3 scroll-mt-4" aria-labelledby="tracker-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="tracker-heading" className="text-sm font-bold">
+        <h2 id="tracker-heading" className="text-base font-bold">
           Tracker proyek
         </h2>
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -99,19 +101,19 @@ export function ProjectTracker({
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Tidak ada proyek yang cocok dengan filter ini.</p>
       ) : (
-        <div className="min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+        <div className="-mx-5 min-w-0 overflow-x-auto px-5">
+          <table className="dtable w-full min-w-[860px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-2 pr-3 font-semibold">Proyek</th>
-                <th className="py-2 pr-3 font-semibold">PIC</th>
-                <th className="py-2 pr-3 font-semibold">Tahap</th>
-                <th className="py-2 pr-3 font-semibold">Progress</th>
-                <th className="py-2 pr-3 font-semibold">Mulai</th>
-                <th className="py-2 pr-3 font-semibold">Target</th>
-                <th className="py-2 pr-3 font-semibold">Prioritas</th>
-                <th className="py-2 pr-3 font-semibold">Status</th>
-                <th className="py-2 font-semibold">RAG</th>
+              <tr className="border-b border-border">
+                <th className="px-3 py-2.5">Proyek</th>
+                <th className="px-3 py-2.5">PIC</th>
+                <th className="px-3 py-2.5">Tahap</th>
+                <th className="px-3 py-2.5">Progress</th>
+                <th className="px-3 py-2.5">Mulai</th>
+                <th className="px-3 py-2.5">Target</th>
+                <th className="px-3 py-2.5">Prioritas</th>
+                <th className="px-3 py-2.5">Status</th>
+                <th className="px-3 py-2.5">RAG</th>
               </tr>
             </thead>
             <tbody>
@@ -119,38 +121,29 @@ export function ProjectTracker({
                 const progress = progressValue(idea);
                 return (
                   <tr key={idea.id} className="border-b border-border align-top">
-                    <td className="py-2 pr-3">
+                    <td className="px-3 py-2.5">
                       <Link href={`/bdpm/ide/${idea.id}`} className="link font-semibold break-words">
                         {idea.title}
                       </Link>
                     </td>
-                    <td className="py-2 pr-3">{picLabel(idea) ?? "—"}</td>
-                    <td className="py-2 pr-3"><StageBadge stage={idea.currentStage} /></td>
-                    <td className="py-2 pr-3">
-                      {progress == null ? (
-                        "—"
-                      ) : (
-                        <div className="flex min-w-[110px] items-center gap-2">
-                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                            <div className="h-full rounded-full bg-current opacity-70" style={{ width: `${progress}%` }} />
-                          </div>
-                          <span className="text-xs font-bold">{progress}%</span>
-                        </div>
-                      )}
+                    <td className="px-3 py-2.5"><PicChips value={picLabel(idea)} empty="—" /></td>
+                    <td className="px-3 py-2.5"><StageBadge stage={idea.currentStage} /></td>
+                    <td className="px-3 py-2.5">
+                      <span className="block min-w-[120px]"><ProgressBar value={progress} empty="—" /></span>
                     </td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{formatTanggalId(idea.startsOn)}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{formatTanggalId(idea.targetOn)}</td>
-                    <td className="py-2 pr-3">{idea.priority ? PRIORITY_LABELS[idea.priority] : "—"}</td>
-                    <td className="py-2 pr-3">
+                    <td className="px-3 py-2.5 whitespace-nowrap">{formatTanggalId(idea.startsOn)}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{formatTanggalId(idea.targetOn)}</td>
+                    <td className="px-3 py-2.5">{idea.priority ? PRIORITY_LABELS[idea.priority] : "—"}</td>
+                    <td className="px-3 py-2.5">
                       <span className="flex flex-wrap items-center gap-1">
                         {STATUS_LABELS[idea.status]}
                         {idea.onHold ? <span className="badge badge-masalah">Hold</span> : null}
-                        {idea.status === "aktif" && !idea.onHold && needsFollowUp(normalizeWorkplan(idea.workplan), today) ? (
+                        {isStale(idea, today) ? (
                           <span className="badge badge-proses" title="Tidak ada update progres lebih dari 7 hari">Follow-up</span>
                         ) : null}
                       </span>
                     </td>
-                    <td className="py-2">{idea.rag ? <RagBadge rag={idea.rag} /> : "—"}</td>
+                    <td className="px-3 py-2.5">{idea.rag ? <RagBadge rag={idea.rag} /> : "—"}</td>
                   </tr>
                 );
               })}
