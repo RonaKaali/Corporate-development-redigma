@@ -1,4 +1,4 @@
-import type { IdeaSummary } from "./types";
+import type { IdeaSummary, WorkplanMeeting } from "./types";
 import { PROJECT_STEPS, formatTanggalId, picLabel, progressValue } from "./tracker";
 import { DECISION_KIND_LABELS, isStale, stepIndexOf } from "./ops";
 import { currentStepIndex, normalizeWorkplan } from "./workplan";
@@ -219,4 +219,15 @@ export function notulenToWordHtml(markdown: string, title: string): string {
 /** Nama file aman: "Notulen Weekly Corporate Development 2026-12-24". */
 export function notulenFileName(date: string): string {
   return `Notulen Weekly Corporate Development ${date.slice(0, 10)}`;
+}
+
+/** Notulensi satu meeting proyek → Markdown (dipakai untuk unduhan Word). */
+export function meetingToMarkdown(projectTitle: string, m: WorkplanMeeting): string {
+  // Baris isian yang kebetulan berawalan "#" atau "|" tidak boleh terbaca sebagai judul / tabel.
+  const body = (text: string) => text.split("\n").map((l) => l.replace(/^(\s*)([#|])/, "$1\u200b$2"));
+  const out = [`# Notulensi Meeting: ${projectTitle}`, "", `**Topik:** ${m.title || "-"}`, `**Tanggal:** ${formatTanggalPanjang(m.on)}`, `**Peserta:** ${m.participants || "-"}`, `**Notulis:** ${m.by || "-"}`, ""];
+  if (m.notes) out.push("## Hasil meeting", "", ...body(m.notes), "");
+  if (m.followUp) out.push("## Tindak lanjut", "", ...body(m.followUp), "");
+  if (m.nextOn) out.push(`**Meeting berikutnya:** ${formatTanggalPanjang(m.nextOn)}`);
+  return out.join("\n");
 }

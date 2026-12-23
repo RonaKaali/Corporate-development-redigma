@@ -22,7 +22,8 @@ import { ScopeChangeSection } from "./pm-scope";
 import { EscalationSection, ClosingSection } from "./pm-closing";
 import { ObjectivePanel } from "./objective-panel";
 import { WorkplanPanel } from "./workplan-panel";
-import { DeleteProjectButton, EditProjectButton, EditProjectForm } from "./project-actions";
+import { MeetingsPanel } from "./meetings-panel";
+import { DeleteProjectButton, EditProjectButton } from "./project-actions";
 import { canDeleteProject, canEditProject } from "@/lib/bdpm/project-access";
 
 function TransitionHistory({ id, version, members }: { id: string; version: number; members: Member[] }) {
@@ -62,11 +63,21 @@ function TransitionHistory({ id, version, members }: { id: string; version: numb
   );
 }
 
+function flashCard(headingId: string) {
+  const heading = document.getElementById(headingId);
+  const card = heading?.closest("section") ?? heading;
+  if (!card) return;
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+  card.classList.add("focus-flash");
+  window.setTimeout(() => card.classList.remove("focus-flash"), 2600);
+}
+
 type DetailTab = DetailTabKey;
 
 const TABS: { key: DetailTab; label: string }[] = [
   { key: "ringkasan", label: "Ringkasan" },
   { key: "kerja", label: "Rencana kerja" },
+  { key: "notulensi", label: "Notulensi" },
   { key: "bd", label: "Dokumen BD" },
   { key: "pm", label: "Eksekusi PM" },
   { key: "riwayat", label: "Riwayat tahap" },
@@ -201,21 +212,22 @@ export function IdeaDetailScreen({
 
   const refresh = () => setVersion((v) => v + 1);
 
-  // Tombol tindakan dashboard: gulir ke kartu yang dimaksud lalu sorot sebentar.
+  /** Buka form edit di kartu "Objective proyek" (satu-satunya tempat mengedit) dan gulir ke sana. */
+  const openEdit = () => {
+    setTab("ringkasan");
+    setEditing(true);
+    window.setTimeout(() => flashCard("objective-heading"), 80);
+  };
+
+  // Tombol tindakan dashboard / Edit di daftar proyek: gulir ke kartu yang dimaksud lalu sorot sebentar.
   const loaded = state.kind === "ok";
+  const target = focusId ?? (startEditing ? "objective-heading" : undefined);
   useEffect(() => {
-    if (!loaded || !focusId || focused.current) return;
+    if (!loaded || !target || focused.current) return;
     focused.current = true;
-    const timer = window.setTimeout(() => {
-      const heading = document.getElementById(focusId);
-      const card = heading?.closest("section") ?? heading;
-      if (!card) return;
-      card.scrollIntoView({ behavior: "smooth", block: "start" });
-      card.classList.add("focus-flash");
-      window.setTimeout(() => card.classList.remove("focus-flash"), 2600);
-    }, 150);
+    const timer = window.setTimeout(() => flashCard(target), 150);
     return () => window.clearTimeout(timer);
-  }, [loaded, focusId]);
+  }, [loaded, target]);
 
   return (
     <BdpmPage title="Detail proyek" back={{ href: "/bdpm/proyek", label: "Kembali ke daftar proyek" }}>
@@ -226,33 +238,18 @@ export function IdeaDetailScreen({
           return (
             <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
               <div className="flex min-w-0 flex-col gap-5">
-                {editing && canEditProject(idea, actor) ? (
-                  <section className="ocard min-w-0" aria-labelledby="edit-heading">
-                    <h2 id="edit-heading" className="mb-3 text-base font-bold">Edit proyek</h2>
-                    <EditProjectForm
-                      idea={idea}
-                      members={members}
-                      onCancel={() => setEditing(false)}
-                      onSaved={() => {
-                        setEditing(false);
-                        refresh();
-                      }}
-                    />
-                  </section>
-                ) : (
-                  <ProjectHeader
-                    idea={idea}
-                    members={members}
-                    actions={
-                      <>
-                        {canEditProject(idea, actor) ? <EditProjectButton onClick={() => setEditing(true)} /> : null}
-                        {canDeleteProject(actor) ? (
-                          <DeleteProjectButton ideaId={idea.id} title={idea.title} onDeleted={() => router.replace("/bdpm/proyek?dihapus=1")} />
-                        ) : null}
-                      </>
-                    }
-                  />
-                )}
+                <ProjectHeader
+                  idea={idea}
+                  members={members}
+                  actions={
+                    <>
+                      {canEditProject(idea, actor) ? <EditProjectButton onClick={openEdit} /> : null}
+                      {canDeleteProject(actor) ? (
+                        <DeleteProjectButton ideaId={idea.id} title={idea.title} onDeleted={() => router.replace("/bdpm/proyek?dihapus=1")} />
+                      ) : null}
+                    </>
+                  }
+                />
 
                 <div role="tablist" aria-label="Bagian detail proyek" className="flex gap-1 overflow-x-auto rounded-2xl bg-white/70 p-1 shadow-sm ring-1 ring-slate-200">
                   {TABS.map((t) => (
@@ -283,11 +280,22 @@ export function IdeaDetailScreen({
                           </p>
                         </section>
                       ) : null}
-                      <ObjectivePanel idea={idea} onSaved={refresh} />
+                      <ObjectivePanel
+                        key={`obj-${idea.updatedAt}`}
+                        idea={idea}
+                        members={members}
+                        canEdit={canEditProject(idea, actor)}
+                        editing={editing}
+                        onEditingChange={setEditing}
+                        onSaved={refresh}
+                      />
                       <WorkplanPanel idea={idea} onSaved={refresh} part="ringkasan" />
                     </>
                   ) : null}
                   {tab === "kerja" ? <WorkplanPanel idea={idea} onSaved={refresh} part="kerja" /> : null}
+                  {tab === "notulensi" ? (
+                    <MeetingsPanel key={`m-${idea.updatedAt}`} idea={idea} canEdit={canEditProject(idea, actor)} onSaved={refresh} />
+                  ) : null}
                   {tab === "bd" ? (
                     <>
                       <InterviewSection idea={idea} actor={actor} members={members} onSaved={refresh} />

@@ -280,9 +280,9 @@ export function groupAttention(items: readonly AttentionItem[]): AttentionGroup[
 // Tombol tindakan untuk tiap catatan "Perlu tindakan"
 // ---------------------------------------------------------------------------
 
-export type DetailTabKey = "ringkasan" | "kerja" | "bd" | "pm" | "riwayat";
+export type DetailTabKey = "ringkasan" | "kerja" | "notulensi" | "bd" | "pm" | "riwayat";
 
-const DETAIL_TABS: readonly DetailTabKey[] = ["ringkasan", "kerja", "bd", "pm", "riwayat"];
+const DETAIL_TABS: readonly DetailTabKey[] = ["ringkasan", "kerja", "notulensi", "bd", "pm", "riwayat"];
 
 export function isDetailTab(value: string | undefined): value is DetailTabKey {
   return !!value && (DETAIL_TABS as readonly string[]).includes(value);

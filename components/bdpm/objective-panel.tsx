@@ -1,23 +1,39 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Field, FormError } from "@/components/bdpm/common";
+import { Field, FormError, memberName } from "@/components/bdpm/common";
 import { ReadList } from "@/components/bdpm/quick-form";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { isOk } from "@/lib/bdpm/api";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { PRIORITY_LABELS, PROJECT_KIND_LABELS } from "@/lib/bdpm/labels";
 import { formatTanggalId, picLabel, progressValue } from "@/lib/bdpm/tracker";
-import type { IdeaDetail, ProjectKind, ProjectPriority } from "@/lib/bdpm/types";
+import type { IdeaDetail, Member, ProjectKind, ProjectPriority } from "@/lib/bdpm/types";
 
 /**
- * Panel objective proyek (transkrip): jenis, tanggal, progress, prioritas,
- * hold, divisi terlibat, user penerima, PIC. Di mode demo tersimpan lokal;
- * di mode asli server boleh menolak field baru — error ditampilkan apa adanya.
+ * Satu-satunya tempat mengubah data utama proyek (nama, ringkasan, PIC, PM, tanggal,
+ * progress, prioritas, divisi, user penerima). Tombol Edit di atas halaman dan di daftar
+ * proyek membuka form ini langsung.
  */
-export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: () => void }) {
+export function ObjectivePanel({
+  idea,
+  members,
+  canEdit,
+  editing,
+  onEditingChange: setEditing,
+  onSaved,
+}: {
+  idea: IdeaDetail;
+  members: Member[];
+  canEdit: boolean;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onSaved: () => void;
+}) {
   const api = getBdpmApi();
-  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(idea.title);
+  const [summary, setSummary] = useState(idea.summary);
+  const [pmId, setPmId] = useState(idea.pmId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picName, setPicName] = useState(idea.picName ?? "");
@@ -30,18 +46,35 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
   const [recipientUser, setRecipientUser] = useState(idea.recipientUser ?? "");
 
   const progressNow = progressValue(idea);
+  const pmOptions = members.filter((m) => m.roles.includes("pm"));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!title.trim()) {
+      setError("Nama proyek wajib diisi.");
+      return;
+    }
+    const pct = progress.trim() === "" ? null : Number(progress);
+    if (pct !== null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) {
+      setError("Progress harus angka 0 sampai 100.");
+      return;
+    }
+    if (startsOn && targetOn && targetOn < startsOn) {
+      setError("Tanggal target lebih awal dari tanggal mulai.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await api.updateIdea(idea.id, {
+        title: title.trim(),
+        summary: summary.trim(),
+        pmId: pmId || null,
         picName: picName.trim() || null,
         projectKind: projectKind || null,
         startsOn: startsOn || null,
         targetOn: targetOn || null,
-        progressPct: progress.trim() === "" ? null : Number(progress),
+        progressPct: pct === null ? null : Math.round(pct),
         priority: priority || null,
         involvedDivisions: divisions.split(",").map((d) => d.trim()).filter(Boolean),
         recipientUser: recipientUser.trim() || null,
@@ -50,9 +83,7 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
         setEditing(false);
         onSaved();
       } else {
-        setError(
-          `Belum tersimpan: ${errorMessage(res)} Field objective ini mungkin belum didukung database asli.`,
-        );
+        setError(`Belum tersimpan: ${errorMessage(res)}`);
       }
     } catch {
       setError("Belum tersimpan: terjadi kesalahan tak terduga.");
@@ -68,12 +99,13 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
         {idea.onHold ? <span className="badge badge-masalah">Hold</span> : null}
       </div>
 
-      {!editing ? (
+      {!editing || !canEdit ? (
         <>
           <div className="mt-3">
             <ReadList
               items={[
                 ["PIC", picLabel(idea)],
+                ["PM di sistem", idea.pmId ? memberName(idea.pmId, members) : null],
                 ["Jenis proyek", idea.projectKind ? PROJECT_KIND_LABELS[idea.projectKind] : null],
                 ["Tanggal mulai", idea.startsOn ? formatTanggalId(idea.startsOn) : null],
                 ["Tanggal target", idea.targetOn ? formatTanggalId(idea.targetOn) : null],
@@ -85,16 +117,32 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
               ]}
             />
           </div>
-          <button type="button" className="chip mt-3" onClick={() => setEditing(true)}>
-            Ubah objective
-          </button>
+          {canEdit ? (
+            <button type="button" className="chip mt-3" onClick={() => setEditing(true)}>
+              Edit proyek
+            </button>
+          ) : null}
         </>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="mt-3 flex min-w-0 flex-col gap-3">
           <FormError message={error} />
+          <Field label="Nama proyek" id="obj-title">
+            <input id="obj-title" className="field-input" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field label="Ringkasan" id="obj-summary">
+            <textarea id="obj-summary" className="field-input" rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} />
+          </Field>
           <div className="grid min-w-0 gap-3 md:grid-cols-2">
-            <Field label="PIC" id="obj-pic">
-              <input id="obj-pic" className="field-input" value={picName} onChange={(e) => setPicName(e.target.value)} placeholder="cth. Mojo" />
+            <Field label="PIC (nama, pisah & atau koma)" id="obj-pic">
+              <input id="obj-pic" className="field-input" value={picName} onChange={(e) => setPicName(e.target.value)} placeholder="cth. Hilal & Mojo" />
+            </Field>
+            <Field label="PM di sistem" id="obj-pm">
+              <select id="obj-pm" className="field-input" value={pmId} onChange={(e) => setPmId(e.target.value)}>
+                <option value="">Belum ditunjuk</option>
+                {pmOptions.map((m) => (
+                  <option key={m.userId} value={m.userId}>{m.displayName}</option>
+                ))}
+              </select>
             </Field>
             <Field label="Jenis proyek" id="obj-kind">
               <select id="obj-kind" className="field-input" value={projectKind} onChange={(e) => setProjectKind(e.target.value as ProjectKind | "")}>
@@ -133,7 +181,7 @@ export function ObjectivePanel({ idea, onSaved }: { idea: IdeaDetail; onSaved: (
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="btn-yellow" disabled={busy}>
-              {busy ? "Menyimpan..." : "Simpan objective"}
+              {busy ? "Menyimpan..." : "Simpan perubahan"}
             </button>
             <button type="button" className="link text-sm" onClick={() => setEditing(false)}>
               Batal
