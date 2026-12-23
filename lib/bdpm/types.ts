@@ -217,6 +217,20 @@ export interface WorkplanDecision {
   by: string;
 }
 
+/** Notulensi satu meeting khusus proyek ini. */
+export interface WorkplanMeeting {
+  id: string;
+  on: string;
+  title: string;
+  participants: string;
+  notes: string;
+  /** Keputusan / tindak lanjut dari meeting. */
+  followUp: string;
+  /** Jadwal meeting berikutnya (muncul di Kalender). */
+  nextOn: string | null;
+  by: string;
+}
+
 /** Serah terima: demo ke user, pantau 1–2 minggu, dipakai user, maintenance ke Data IT. */
 export interface WorkplanHandover {
   demoToUserOn: string | null;
@@ -245,6 +259,7 @@ export interface ProjectWorkplan {
   parentIdeaId: string | null;
   handover: WorkplanHandover;
   decisions: WorkplanDecision[];
+  meetings: WorkplanMeeting[];
 }
 
 /** Field objective proyek (transkrip Corporate Development). Opsional: API asli belum tentu mengisinya. */

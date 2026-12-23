@@ -3,6 +3,7 @@ import type {
   WorkplanClarity,
   WorkplanDecision,
   WorkplanHandover,
+  WorkplanMeeting,
   WorkplanPerson,
   WorkplanStep,
   WorkplanUpdate,
@@ -44,6 +45,7 @@ export function emptyWorkplan(): ProjectWorkplan {
     parentIdeaId: null,
     handover: emptyHandover(),
     decisions: [],
+    meetings: [],
   };
 }
 
@@ -100,6 +102,22 @@ export function normalizeWorkplan(raw: unknown): ProjectWorkplan {
         .filter((p) => p.on)
     : [];
 
+  const meetings: WorkplanMeeting[] = Array.isArray(w.meetings)
+    ? w.meetings
+        .filter((p): p is Record<string, unknown> => !!p && typeof p === "object")
+        .map((p, i) => ({
+          id: str(p.id) || `meeting-${i + 1}`,
+          on: dateOrNull(p.on) ?? "",
+          title: str(p.title).trim(),
+          participants: str(p.participants).trim(),
+          notes: str(p.notes).trim(),
+          followUp: str(p.followUp).trim(),
+          nextOn: dateOrNull(p.nextOn),
+          by: str(p.by).trim(),
+        }))
+        .filter((p) => p.on && (p.notes || p.followUp))
+    : [];
+
   return {
     ideaSource: str(w.ideaSource),
     ideaReceivedBy: str(w.ideaReceivedBy),
@@ -126,6 +144,7 @@ export function normalizeWorkplan(raw: unknown): ProjectWorkplan {
       notes: str(h.notes),
     },
     decisions,
+    meetings,
   };
 }
 
@@ -259,6 +278,20 @@ export function nextWeeklyMeeting(now: Date = new Date()): string {
 export function lastUpdateOn(workplan: ProjectWorkplan | null | undefined): string | null {
   const dates = (workplan?.updates ?? []).map((u) => u.on).filter(Boolean).sort();
   return dates.length ? dates[dates.length - 1] : null;
+}
+
+/** "hari ini" / "kemarin" / "5 hari lalu"; tanggal ke depan -> "3 hari lagi". */
+export function relativeDays(date: string, today: string): string {
+  const d = daysBetween(date, today);
+  if (d === 0) return "hari ini";
+  if (d === 1) return "kemarin";
+  if (d === -1) return "besok";
+  return d > 0 ? `${d} hari lalu` : `${-d} hari lagi`;
+}
+
+/** Notulensi terbaru di atas. */
+export function sortedMeetings(meetings: readonly WorkplanMeeting[]): WorkplanMeeting[] {
+  return [...meetings].sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id));
 }
 
 /** Update progres terbaru di atas. */

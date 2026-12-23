@@ -14,10 +14,10 @@ import {
   type TrackerStatusFilter,
 } from "@/lib/bdpm/tracker";
 import type { IdeaSummary, Stage } from "@/lib/bdpm/types";
-import { todayWib } from "@/lib/bdpm/workplan";
+import { lastUpdateOn, relativeDays, todayWib } from "@/lib/bdpm/workplan";
 import { isStale } from "@/lib/bdpm/ops";
 
-/** Tabel tracker proyek: PIC, tahap, progress %, tanggal mulai/target, prioritas, status/hold, RAG. */
+/** Tabel tracker proyek: PIC, tahap, progress %, update terakhir, prioritas, status/hold, RAG. */
 export function ProjectTracker({
   ideas,
   stepStages = null,
@@ -107,15 +107,14 @@ export function ProjectTracker({
         <p className="text-sm text-muted-foreground">Tidak ada proyek yang cocok dengan filter ini.</p>
       ) : (
         <div className="-mx-5 min-w-0 overflow-x-auto px-5">
-          <table className={`dtable w-full ${rowActions ? "min-w-[940px]" : "min-w-[860px]"} border-collapse text-left text-sm`}>
+          <table className={`dtable w-full ${rowActions ? "min-w-[880px]" : "min-w-[800px]"} border-collapse text-left text-sm`}>
             <thead>
               <tr className="border-b border-border">
                 <th className="px-3 py-2.5">Proyek</th>
                 <th className="px-3 py-2.5">PIC</th>
                 <th className="px-3 py-2.5">Tahap</th>
                 <th className="px-3 py-2.5">Progress</th>
-                <th className="px-3 py-2.5">Mulai</th>
-                <th className="px-3 py-2.5">Target</th>
+                <th className="px-3 py-2.5">Update terakhir</th>
                 <th className="px-3 py-2.5">Prioritas</th>
                 <th className="px-3 py-2.5">Status</th>
                 <th className="px-3 py-2.5">RAG</th>
@@ -125,6 +124,7 @@ export function ProjectTracker({
             <tbody>
               {rows.map((idea) => {
                 const progress = progressValue(idea);
+                const lastOn = lastUpdateOn(idea.workplan);
                 return (
                   <tr key={idea.id} className="border-b border-border align-top">
                     <td className="px-3 py-2.5">
@@ -137,8 +137,16 @@ export function ProjectTracker({
                     <td className="px-3 py-2.5">
                       <span className="block min-w-[120px]"><ProgressBar value={progress} empty="—" /></span>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatTanggalId(idea.startsOn)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatTanggalId(idea.targetOn)}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      {lastOn ? (
+                        <>
+                          {formatTanggalId(lastOn)}
+                          <span className="block text-xs text-muted-foreground">{relativeDays(lastOn, today)}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">Belum ada</span>
+                      )}
+                    </td>
                     <td className="px-3 py-2.5">{idea.priority ? PRIORITY_LABELS[idea.priority] : "—"}</td>
                     <td className="px-3 py-2.5">
                       <span className="flex flex-wrap items-center gap-1">
