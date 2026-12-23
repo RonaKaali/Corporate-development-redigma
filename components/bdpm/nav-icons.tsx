@@ -91,11 +91,8 @@ export function WeeklyIcon(props: SVGProps<SVGSVGElement>) {
       aria-hidden="true"
       {...props}
     >
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <line x1="3" y1="10" x2="21" y2="10" />
-      <line x1="8" y1="3" x2="8" y2="7" strokeLinecap="round" />
-      <line x1="16" y1="3" x2="16" y2="7" strokeLinecap="round" />
-      <circle cx="12" cy="15" r="2" fill="currentColor" />
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3h6v1M8.5 13l2.5 2.5 4.5-5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -144,6 +141,15 @@ export function TeamIcon(props: SVGProps<SVGSVGElement>) {
       <circle cx="9" cy="8" r="3.5" />
       <path d="M2.5 20a6.5 6.5 0 0 1 13 0" strokeLinecap="round" />
       <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function CalendarNavIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
     </svg>
   );
 }
