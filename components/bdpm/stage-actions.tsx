@@ -11,7 +11,7 @@ const CRITERIA_LABELS: Record<CriteriaKey, string> = {
   scqa_complete: "SCQA lengkap",
   t3_go: "syarat T3 (SCQA, target, lingkup, biaya, manfaat)",
   t4_go: "syarat T4 (dokumen program lengkap + PM ditunjuk)",
-  closing_signed: "penutupan lengkap dan ditandatangani",
+  closing_signed: "penutupan lengkap dan ditandatangani, sudah dipakai user, dan maintenance diserahkan ke Data IT (kartu Serah terima di tab Rencana kerja)",
 };
 import { isOk } from "@/lib/bdpm/api";
 
@@ -100,6 +100,7 @@ export function StageActions({
                 onClick={() => {
                   setSelectedAction(action);
                   setError(null);
+                  setConflict(false);
                   setReason("");
                   setResubmitCondition("");
                 }}
@@ -158,7 +159,12 @@ export function StageActions({
             <button
               type="button"
               className="link text-danger block text-xs"
-              onClick={onDone}
+              onClick={() => {
+                setSelectedAction(null);
+                setError(null);
+                setConflict(false);
+                onDone();
+              }}
             >
               Muat ulang data ide
             </button>

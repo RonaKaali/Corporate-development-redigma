@@ -1,7 +1,7 @@
 import type { IdeaSummary, WorkplanMeeting } from "./types";
 import { PROJECT_STEPS, formatTanggalId, picLabel, progressValue } from "./tracker";
 import { DECISION_KIND_LABELS, isStale, stepIndexOf } from "./ops";
-import { currentStepIndex, normalizeWorkplan } from "./workplan";
+import { currentStepIndex, decisionsForMeeting, normalizeWorkplan } from "./workplan";
 
 /**
  * Notulen rapat weekly dari transkrip. Tanpa AI: transkrip dirapikan per baris,
@@ -88,7 +88,7 @@ export function buildNotulen(input: NotulenInput): string {
   const maxQuotes = input.maxQuotes ?? 8;
   const lines = parseTranscript(input.transcript);
   const discussed = ideas
-    .filter((i) => i.status === "aktif" || normalizeWorkplan(i.workplan).decisions.some((d) => d.on === date))
+    .filter((i) => i.status === "aktif" || decisionsForMeeting(normalizeWorkplan(i.workplan).decisions, date).length > 0)
     .sort((a, b) => stepIndexOf(b.currentStage) - stepIndexOf(a.currentStage));
 
   const out: string[] = [];
@@ -115,7 +115,7 @@ export function buildNotulen(input: NotulenInput): string {
   const undecided: string[] = [];
   for (const idea of discussed) {
     const wp = normalizeWorkplan(idea.workplan);
-    const decisions = wp.decisions.filter((d) => d.on === date);
+    const decisions = decisionsForMeeting(wp.decisions, date);
     const quotes = linesMentioning(lines, idea.title);
     out.push(`### ${idea.title}`);
     const p = progressValue(idea);
@@ -125,7 +125,7 @@ export function buildNotulen(input: NotulenInput): string {
     if (idea.onHold && wp.holdReason) out.push(`- Alasan hold: ${wp.holdReason}`);
     if (decisions.length) {
       for (const d of decisions) {
-        const text = `${DECISION_KIND_LABELS[d.decision]}${d.note ? ` — ${d.note}` : ""}${d.by ? ` (oleh ${d.by})` : ""}`;
+        const text = `${DECISION_KIND_LABELS[d.decision]}${d.note ? ` — ${d.note}` : ""}${d.by ? ` (oleh ${d.by})` : ""}${d.on === date ? "" : `, dicatat ${formatTanggalId(d.on)}`}`;
         out.push(`- **Keputusan rapat:** ${text}`);
         decisionsToday.push(`${idea.title}: ${text}`);
       }
@@ -144,7 +144,7 @@ export function buildNotulen(input: NotulenInput): string {
 
   out.push("## 3. Keputusan & tindak lanjut", "");
   if (decisionsToday.length) for (const d of decisionsToday) out.push(`- ${d}`);
-  else out.push("- Belum ada keputusan yang dicatat di aplikasi untuk tanggal ini.");
+  else out.push("- Belum ada keputusan yang dicatat di aplikasi untuk rapat ini.");
   const stale = discussed.filter((i) => isStale(i, today)).map((i) => i.title);
   if (stale.length) out.push(`- Perlu update progres: ${stale.join(", ")}`);
   if (undecided.length && decisionsToday.length) out.push(`- Belum ada keputusan: ${undecided.join(", ")}`);

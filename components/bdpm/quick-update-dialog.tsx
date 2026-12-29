@@ -6,7 +6,8 @@ import { isOk } from "@/lib/bdpm/api";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { memberShortName } from "@/lib/bdpm/people";
-import { newEntryId, normalizeWorkplan, todayWib } from "@/lib/bdpm/workplan";
+import { saveIdeaSafely } from "@/lib/bdpm/safe-save";
+import { FUTURE_UPDATE, newEntryId, normalizeWorkplan, todayWib } from "@/lib/bdpm/workplan";
 import type { IdeaSummary } from "@/lib/bdpm/types";
 
 /** Jendela cepat "Tulis update progres" — langsung dari dashboard, tanpa buka detail proyek. */
@@ -51,6 +52,10 @@ export function QuickUpdateDialog({
       setError("Tulis isi update dulu.");
       return;
     }
+    if (on > todayWib()) {
+      setError(FUTURE_UPDATE);
+      return;
+    }
     const pct = progress.trim() === "" ? null : Number(progress);
     if (pct !== null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) {
       setError("Progress harus angka 0 sampai 100.");
@@ -59,11 +64,13 @@ export function QuickUpdateDialog({
     setBusy(true);
     setError(null);
     try {
-      const wp = normalizeWorkplan(idea.workplan);
       const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—" };
-      const res = await api.updateIdea(idea.id, {
-        workplan: { ...wp, updates: [...wp.updates, entry] },
-        ...(pct !== idea.progressPct ? { progressPct: pct === null ? null : Math.round(pct) } : {}),
+      const res = await saveIdeaSafely(api, idea.id, (fresh) => {
+        const wp = normalizeWorkplan(fresh.workplan);
+        return {
+          workplan: { ...wp, updates: [...wp.updates, entry] },
+          ...(pct !== (idea.progressPct ?? null) ? { progressPct: pct === null ? null : Math.round(pct) } : {}),
+        };
       });
       if (isOk(res)) onSaved();
       else setError(res.status === "forbidden" ? "Kamu tidak punya akses mengubah proyek ini." : `Belum tersimpan: ${errorMessage(res)}`);
@@ -95,7 +102,7 @@ export function QuickUpdateDialog({
         </Field>
         <div className="grid min-w-0 gap-3 sm:grid-cols-3">
           <Field label="Tanggal" id="qu-on">
-            <input id="qu-on" type="date" className="field-input" value={on} onChange={(e) => setOn(e.target.value)} />
+            <input id="qu-on" type="date" max={todayWib()} className="field-input" value={on} onChange={(e) => setOn(e.target.value)} />
           </Field>
           <Field label="Oleh" id="qu-by">
             <input id="qu-by" className="field-input" value={by} onChange={(e) => setBy(e.target.value)} />

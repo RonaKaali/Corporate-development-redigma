@@ -131,7 +131,7 @@ export function ClosingSection({ idea, actor, members, onSaved }: { idea: IdeaDe
                   })}
                 </ul>
 
-                {editable ? (
+                {editable && !c.signedOffBy ? (
                   <QuickForm
                     prefix="closing-form"
                     reset={false}
@@ -142,12 +142,12 @@ export function ClosingSection({ idea, actor, members, onSaved }: { idea: IdeaDe
                     }}
                     onSubmit={(vals) =>
                       api.saveClosing(idea.id, {
-                        handoverNotes: vals.handoverNotes || undefined,
-                        finalTestResult: vals.finalTestResult || undefined,
-                        targetVsActual: vals.targetVsActual || undefined,
-                        lessons: vals.lessons || undefined,
-                        mentoringPlan: vals.mentoringPlan || undefined,
-                        mentoringPicId: vals.mentoringPicId || undefined,
+                        handoverNotes: vals.handoverNotes ?? "",
+                        finalTestResult: vals.finalTestResult ?? "",
+                        targetVsActual: vals.targetVsActual ?? "",
+                        lessons: vals.lessons ?? "",
+                        mentoringPlan: vals.mentoringPlan ?? "",
+                        mentoringPicId: vals.mentoringPicId || null,
                       })
                     }
                     fields={[
@@ -160,8 +160,8 @@ export function ClosingSection({ idea, actor, members, onSaved }: { idea: IdeaDe
                         name: "mentoringPicId",
                         label: "PIC pendampingan",
                         kind: "select",
-                        options: members.map((m) => ({ value: m.userId, label: m.displayName })),
-                        initial: c.mentoringPicId ?? idea.pmId ?? "",
+                        options: [{ value: "", label: "Pilih orang" }, ...members.map((m) => ({ value: m.userId, label: m.displayName }))],
+                        initial: c.mentoringPicId ?? (c.preparedBy ? "" : (idea.pmId ?? "")),
                       },
                     ]}
                   />
@@ -183,7 +183,10 @@ export function ClosingSection({ idea, actor, members, onSaved }: { idea: IdeaDe
                   <div>{c.signedOffBy ? `Ditandatangani oleh ${memberName(c.signedOffBy, members)} pada ${formatWibTime(c.signedOffAt)}` : "Belum ditandatangani atasan."}</div>
                 </div>
 
-                {canSign && !c.signedOffBy ? (
+                {canSign && !c.signedOffBy && !c.preparedBy ? (
+                  <p className="text-xs text-muted-foreground">Tanda tangan bisa dilakukan setelah PM mengisi dan menyimpan penutupan.</p>
+                ) : null}
+                {canSign && !c.signedOffBy && c.preparedBy ? (
                   <div className="flex flex-col gap-2">
                     <FormError message={submitter.error} />
                     <button

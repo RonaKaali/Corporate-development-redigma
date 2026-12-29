@@ -130,3 +130,13 @@ describe("tombol perlu tindakan", () => {
     expect(grouped[0]).toMatchObject({ severity: "tinggi", kinds: ["follow_up", "tanpa_pic"] });
   });
 });
+
+describe("temuan cek tombol 29 Des 2026 (ops)", () => {
+  it("ringkasan WA memuat keputusan yang dicatat hari Senin setelah rapat", () => {
+    const text = weeklySummaryText(
+      [idea({ id: "1", workplan: { ...emptyWorkplan(), decisions: [{ id: "d", on: "2026-12-28", decision: "lanjut", note: "kejar demo", by: "A" }] } })],
+      "2026-12-24", "2026-12-29",
+    );
+    expect(text).toContain("Keputusan: Lanjut — kejar demo");
+  });
+});

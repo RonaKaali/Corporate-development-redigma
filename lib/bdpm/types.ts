@@ -494,7 +494,7 @@ export type ApiError =
   | { status: "forbidden"; reason?: string }
   | { status: "invalid"; issues: { path: string; message: string }[] }
   | { status: "not_found" }
-  | { status: "conflict"; currentStage?: Stage }
+  | { status: "conflict"; currentStage?: Stage; /** penjelasan siap tampil */ detail?: string }
   | { status: "illegal_transition"; allowed: AllowedAction[] }
   | { status: "criteria_unmet"; missing: string[] }
   | { status: "unavailable" }
@@ -512,6 +512,8 @@ export interface UpdateIdeaInput extends ProjectObjective {
   summary?: string;
   pmId?: string | null;
   atasanId?: string;
+  /** `updatedAt` saat data dibaca; server menolak bila datanya sudah berubah sejak itu. */
+  expectedUpdatedAt?: string;
 }
 
 export interface InterviewInput {
@@ -533,11 +535,11 @@ export interface ProgramDocInput {
   targetMetrics?: string;
   scopeIn?: string;
   scopeOut?: string;
-  costEstimateRp?: number;
+  costEstimateRp?: number | null;
   benefitEstimate?: string;
   bigPlanFlow?: string;
   bigPlanMilestones?: string;
-  bigPlanBudgetRp?: number;
+  bigPlanBudgetRp?: number | null;
 }
 
 export interface SprintInput {
@@ -616,5 +618,22 @@ export interface ClosingInput {
   targetVsActual?: string;
   lessons?: string;
   mentoringPlan?: string;
-  mentoringPicId?: string;
+  mentoringPicId?: string | null;
+}
+
+/** Notulen rapat weekly di arsip tim (tanpa isi, supaya daftarnya ringan). */
+export interface NotulenItem {
+  id: string;
+  meetingOn: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface NotulenFull extends NotulenItem {
+  markdown: string;
+}
+
+export interface NotulenInput {
+  meetingOn: string;
+  markdown: string;
 }

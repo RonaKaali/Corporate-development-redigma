@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BdpmDbError, BdpmHttpError } from "./http";
-import {
-  applyTransition,
-  createIdea,
-  decideScopeChange,
-  getConfig,
-  getMonitoring,
-  listScopeChanges,
-  listIdeas,
-  listMonthlyCost,
-  listProposers,
-  signOffClosing,
-  updateChild,
-} from "./repository";
+import { applyTransition, createIdea, decideScopeChange, getConfig, getMonitoring, listScopeChanges, listIdeas, listMonthlyCost, listProposers, signOffClosing, updateChild, updateIdea, listNotulen } from "./repository";
 import { fakeDb, okData, op } from "./testing/fake-db";
 import type { FakeCall } from "./testing/fake-db";
 import type { Actor, BdpmConfig } from "./types";
@@ -223,5 +211,45 @@ describe("bdpm repository", () => {
     expect(monitoring.costPct).toBe(105);
     expect(monitoring.rag.computed).toBe("kuning");
     expect(monitoring.costEntries[1]).toEqual({ id: "c2", kind: "realisasi", amountRp: 1050, period: "2026-12-01", note: null });
+  });
+});
+
+describe("temuan 29 Des 2026 (repository)", () => {
+  it("updateIdea menolak bila data sudah berubah sejak dibaca", async () => {
+    const seen = "2026-12-29T01:00:00.000001+00:00";
+    const { db, calls } = fakeDb((call) => (op(call, "update").length ? okData(null) : okData({ updated_at: "2026-12-29T02:00:00+00:00" })));
+    const error = await updateIdea(db, UUID_A, { title: "B", expectedUpdatedAt: seen }).catch((e: unknown) => e);
+    expect(httpStatus(error)).toBe(409);
+    expect(op(calls[0], "eq")).toContainEqual(["updated_at", seen]);
+    expect(firstArg(calls[0], "update")).toEqual({ title: "B" });
+  });
+
+  it("updateIdea tetap 404 bila idenya memang tidak bisa diubah", async () => {
+    const seen = "2026-12-29T01:00:00+00:00";
+    const { db } = fakeDb((call) => (op(call, "update").length ? okData(null) : okData({ updated_at: seen })));
+    expect(httpStatus(await updateIdea(db, UUID_A, { title: "B", expectedUpdatedAt: seen }).catch((e: unknown) => e))).toBe(404);
+  });
+
+  it("tanda tangan sebelum penutupan diisi menjelaskan sebabnya", async () => {
+    const { db } = fakeDb(() => okData(null));
+    const error = await signOffClosing(db, UUID_A, bd).catch((e: unknown) => e);
+    expect(error instanceof BdpmHttpError && error.body).toMatchObject({ status: "conflict", detail: expect.stringContaining("belum diisi") });
+  });
+
+  it("tanda tangan ditolak bila penutupan belum lengkap, karena setelah ditandatangani isinya terkunci", async () => {
+    const { db, calls } = fakeDb(() => okData({ handover_notes: "ok", final_test_result: "", target_vs_actual: "x", lessons: "x", mentoring_plan: "x", mentoring_pic_id: UUID_A, prepared_by: UUID_A, signed_off_by: null }));
+    const error = await signOffClosing(db, UUID_A, bd).catch((e: unknown) => e);
+    expect(error instanceof BdpmHttpError && error.body).toEqual({ status: "criteria_unmet", missing: ["closing.final_test_result"] });
+    expect(calls.some((call) => op(call, "update").length > 0)).toBe(false);
+  });
+
+  it("arsip notulen memberi tahu bila tabelnya belum dibuat", async () => {
+    const { db } = fakeDb(() => ({ data: null, error: { code: "PGRST205", message: "no table" } }));
+    expect(await listNotulen(db)).toEqual({ ready: false, notulen: [] });
+  });
+
+  it("arsip notulen mengembalikan daftar tanpa isi lengkapnya", async () => {
+    const { db } = fakeDb(() => okData([{ id: "n", meeting_on: "2026-12-24", created_by: UUID_A, created_at: "t" }]));
+    expect(await listNotulen(db)).toEqual({ ready: true, notulen: [{ id: "n", meetingOn: "2026-12-24", createdBy: UUID_A, createdAt: "t" }] });
   });
 });

@@ -40,6 +40,8 @@ export function IntakeScreen({ parentId = null }: { parentId?: string | null } =
   const [loadingAtasans, setLoadingAtasans] = useState(true);
   const [atasanError, setAtasanError] = useState(false);
   const [atasanErrorText, setAtasanErrorText] = useState<string | null>(null);
+  /** Server hanya menerima ide baru dari peran BD. null = belum diketahui. */
+  const [canPropose, setCanPropose] = useState<boolean | null>(null);
   const [actorIsAtasan, setActorIsAtasan] = useState(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -73,6 +75,7 @@ export function IntakeScreen({ parentId = null }: { parentId?: string | null } =
 
         if (isOk(meRes) && meRes.actor) {
           const roles = meRes.actor.roles || [];
+          setCanPropose(roles.includes("bd"));
           if (roles.includes("atasan")) {
             isAtasan = true;
             actorMember = {
@@ -232,6 +235,20 @@ export function IntakeScreen({ parentId = null }: { parentId?: string | null } =
       setBusy(false);
     }
   };
+
+  if (canPropose === false) {
+    return (
+      <BdpmPage title="Ide baru" back={{ href: "/bdpm", label: "Kembali ke dasbor" }}>
+        <section className="ocard">
+          <h2 className="text-base font-bold">Ide baru dicatat oleh BD</h2>
+          <p className="text-sm text-muted-foreground">
+            Akunmu belum punya peran BD, jadi formulir ini tidak bisa disimpan. Sampaikan idenya ke BD, atau minta admin
+            menambahkan peran BD ke akunmu.
+          </p>
+        </section>
+      </BdpmPage>
+    );
+  }
 
   return (
     <BdpmPage title="Ide baru" back={{ href: "/bdpm", label: "Kembali ke dasbor" }}>

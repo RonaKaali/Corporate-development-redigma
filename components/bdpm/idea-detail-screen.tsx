@@ -281,7 +281,6 @@ export function IdeaDetailScreen({
                         </section>
                       ) : null}
                       <ObjectivePanel
-                        key={`obj-${idea.updatedAt}`}
                         idea={idea}
                         members={members}
                         canEdit={canEditProject(idea, actor)}
@@ -289,10 +288,10 @@ export function IdeaDetailScreen({
                         onEditingChange={setEditing}
                         onSaved={refresh}
                       />
-                      <WorkplanPanel idea={idea} onSaved={refresh} part="ringkasan" />
+                      <WorkplanPanel idea={idea} canEdit={canEditProject(idea, actor)} canPropose={actor.roles.includes("bd")} onSaved={refresh} part="ringkasan" />
                     </>
                   ) : null}
-                  {tab === "kerja" ? <WorkplanPanel idea={idea} onSaved={refresh} part="kerja" /> : null}
+                  {tab === "kerja" ? <WorkplanPanel idea={idea} canEdit={canEditProject(idea, actor)} canPropose={actor.roles.includes("bd")} onSaved={refresh} part="kerja" /> : null}
                   {tab === "notulensi" ? (
                     <MeetingsPanel key={`m-${idea.updatedAt}`} idea={idea} canEdit={canEditProject(idea, actor)} onSaved={refresh} />
                   ) : null}

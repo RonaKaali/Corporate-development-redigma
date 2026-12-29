@@ -2,7 +2,7 @@ import { columns, maybeRow, oneRow, pick, rows, rpcData, snake, toDbRow } from "
 import { normalizeWorkplan } from "./workplan";
 import type { BdpmDb, Row } from "./db";
 import { BOARD_STAGES } from "./guards";
-import { conflict, forbidden, invalid, notFound } from "./http";
+import { BdpmDbError, BdpmHttpError, conflict, forbidden, invalid, notFound } from "./http";
 import { computeRag } from "./rag";
 import { allowedActions } from "./stage-machine";
 import type {
@@ -50,6 +50,10 @@ import type {
   TransitionInput,
   UpdateIdeaInput,
   WeeklyReport,
+  WorkplanHandover,
+  NotulenFull,
+  NotulenInput,
+  NotulenItem,
 } from "./types";
 
 const MAX_IDEAS = 500;
@@ -97,6 +101,7 @@ const CLOSING = [
   "signedOffAt",
 ] as const;
 const REJECTION = ["id", "ideaId", "recipientName", "recipientContact", "body", "channel", "createdAt"] as const;
+const NOTULEN = ["id", "meetingOn", "createdBy", "createdAt"] as const;
 const IDEA_BASE = "id,title,summary,current_stage,status,bd_id,pm_id,atasan_id,created_at,updated_at";
 /** Kolom objective & rencana kerja (migrasi 20261222120000_bdpm_objective_workplan.sql). */
 export const OBJECTIVE_KEYS = [
@@ -132,6 +137,7 @@ export const SELECTED_COLUMNS: Record<string, readonly string[]> = {
   escalations: ESCALATION,
   closings: CLOSING,
   rejection_notices: REJECTION,
+  weekly_notulen: [...NOTULEN, "markdown"],
   ideas: IDEA_CORE.split(","),
   ...Object.fromEntries(Object.values(CHILDREN).map((spec) => [spec.table, spec.keys])),
 };
@@ -429,7 +435,21 @@ export async function createIdea(db: BdpmDb, actor: Actor, input: CreateIdeaInpu
 export async function updateIdea(db: BdpmDb, ideaId: string, input: UpdateIdeaInput): Promise<void> {
   if (typeof input.pmId === "string") await assertRole(db, input.pmId, "pm", "pmId");
   if (input.atasanId !== undefined) await assertRole(db, input.atasanId, "atasan", "atasanId");
-  await oneRow(db.from("ideas").update(toDbRow(input)).eq("id", ideaId).select("id").maybeSingle());
+  const { expectedUpdatedAt, ...patch } = input;
+  const query = db.from("ideas").update(toDbRow(patch)).eq("id", ideaId);
+  if (expectedUpdatedAt === undefined) {
+    await oneRow(query.select("id").maybeSingle());
+    return;
+  }
+  if (await maybeRow(query.eq("updated_at", expectedUpdatedAt).select("id").maybeSingle())) return;
+  const current = await oneRow(db.from("ideas").select("updated_at").eq("id", ideaId).maybeSingle());
+  throw current.updated_at === expectedUpdatedAt ? notFound() : conflict();
+}
+
+/** Status serah terima ke user, untuk syarat menutup proyek. */
+export async function getHandover(db: BdpmDb, ideaId: string): Promise<WorkplanHandover> {
+  const row = await oneRow(db.from("ideas").select("workplan").eq("id", ideaId).maybeSingle());
+  return normalizeWorkplan(row.workplan).handover;
 }
 
 /** Hapus proyek beserta seluruh isinya lewat RPC (database menolak bila bukan atasan). */
@@ -689,14 +709,20 @@ export async function getClosing(db: BdpmDb, ideaId: string): Promise<Closing> {
 
 export async function upsertClosing(db: BdpmDb, ideaId: string, actor: Actor, input: ClosingInput): Promise<Closing> {
   const current = await maybeRow(db.from("closings").select("idea_id,signed_off_by").eq("idea_id", ideaId).maybeSingle());
-  if (current?.signed_off_by) throw conflict();
+  if (current?.signed_off_by) throw conflict("Penutupan sudah ditandatangani, jadi isinya tidak bisa diubah lagi.");
   const row = toDbRow({ ...input, ideaId, preparedBy: actor.userId, updatedAt: new Date().toISOString() });
   return pick<Closing>(await oneRow(db.from("closings").upsert(row, { onConflict: "idea_id" }).select(columns(CLOSING)).maybeSingle()), CLOSING);
 }
 
+const SIGN_OFF_NEEDS = ["handoverNotes", "finalTestResult", "targetVsActual", "lessons", "mentoringPlan", "mentoringPicId", "preparedBy"] as const;
+
 export async function signOffClosing(db: BdpmDb, ideaId: string, actor: Actor): Promise<Closing> {
-  const current = await maybeRow(db.from("closings").select("idea_id,signed_off_by").eq("idea_id", ideaId).maybeSingle());
-  if (!current || current.signed_off_by) throw conflict();
+  const current = await maybeRow(db.from("closings").select(columns([...SIGN_OFF_NEEDS, "signedOffBy"])).eq("idea_id", ideaId).maybeSingle());
+  if (!current) throw conflict("Penutupan belum diisi. Minta PM mengisi dan menyimpannya dulu, baru ditandatangani.");
+  if (current.signed_off_by) throw conflict("Penutupan sudah ditandatangani. Muat ulang halaman untuk melihatnya.");
+  // Setelah ditandatangani isinya terkunci, jadi yang belum lengkap harus ditolak di sini.
+  const missing = SIGN_OFF_NEEDS.map(snake).filter((key) => !str(current, key).trim());
+  if (missing.length > 0) throw new BdpmHttpError(422, { status: "criteria_unmet", missing: missing.map((key) => `closing.${key}`) });
   return pick<Closing>(
     await oneRow(db.from("closings").update({ signed_off_by: actor.userId }).eq("idea_id", ideaId).select(columns(CLOSING)).maybeSingle()),
     CLOSING,
@@ -719,4 +745,41 @@ export async function latestWeeklyReports(db: BdpmDb): Promise<{ ideaId: string;
 export async function listOpenEscalations(db: BdpmDb): Promise<Escalation[]> {
   const found = await rows(db.from("escalations").select(columns(ESCALATION)).eq("status", "terbuka").order("created_at", { ascending: true }).limit(200));
   return found.map((row) => pick<Escalation>(row, ESCALATION));
+}
+
+/** Tabel arsip notulen belum dibuat (migrasinya dijalankan manual). */
+const tableMissing = (error: unknown): boolean =>
+  error instanceof BdpmDbError && (error.code === "PGRST205" || error.code === "42P01");
+
+/** Arsip notulen weekly tim, terbaru di atas. `ready: false` = tabelnya belum ada di database. */
+export async function listNotulen(db: BdpmDb): Promise<{ ready: boolean; notulen: NotulenItem[] }> {
+  try {
+    const found = await rows(db.from("weekly_notulen").select(columns(NOTULEN)).order("meeting_on", { ascending: false }).order("created_at", { ascending: false }).limit(200));
+    return { ready: true, notulen: found.map((row) => pick<NotulenItem>(row, NOTULEN)) };
+  } catch (error) {
+    if (tableMissing(error)) return { ready: false, notulen: [] };
+    throw error;
+  }
+}
+
+export async function getNotulen(db: BdpmDb, id: string): Promise<NotulenFull> {
+  const keys = [...NOTULEN, "markdown"];
+  return pick<NotulenFull>(await oneRow(db.from("weekly_notulen").select(columns(keys)).eq("id", id).maybeSingle()), keys);
+}
+
+export async function createNotulen(db: BdpmDb, actor: Actor, input: NotulenInput): Promise<NotulenItem> {
+  try {
+    return pick<NotulenItem>(
+      await oneRow(db.from("weekly_notulen").insert(toDbRow({ ...input, createdBy: actor.userId })).select(columns(NOTULEN)).maybeSingle()),
+      NOTULEN,
+    );
+  } catch (error) {
+    if (tableMissing(error)) throw new BdpmHttpError(503, { status: "unavailable" });
+    throw error;
+  }
+}
+
+/** Hanya pembuatnya atau atasan (diperiksa database). */
+export async function deleteNotulen(db: BdpmDb, id: string): Promise<void> {
+  await oneRow(db.from("weekly_notulen").delete().eq("id", id).select("id").maybeSingle());
 }

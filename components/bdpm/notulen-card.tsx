@@ -2,16 +2,20 @@
 
 import { useState, type ChangeEvent } from "react";
 import { CopyIcon } from "@/components/bdpm/ui-bits";
-import { Field } from "@/components/bdpm/common";
+import { Field, useLoad } from "@/components/bdpm/common";
+import { isOk } from "@/lib/bdpm/api";
+import { errorMessage } from "@/lib/bdpm/messages";
+import { getBdpmApi } from "@/lib/bdpm/source";
 import { buildNotulen, formatTanggalPanjang, notulenFileName, notulenToWordHtml, parseTranscript } from "@/lib/bdpm/notulen";
 import { weeklySummaryText } from "@/lib/bdpm/ops";
 import { lastMeetingOnOrBefore, newEntryId, todayWib } from "@/lib/bdpm/workplan";
-import type { DashboardResponse } from "@/lib/bdpm/types";
+import type { Actor, DashboardResponse, NotulenFull } from "@/lib/bdpm/types";
 
 /**
  * Notulen rapat weekly: rekam rapat (alat terpisah) → tempel / unggah transkrip →
  * notulen lengkap (tanggal, peserta, status, keputusan, pembahasan per proyek,
- * transkrip) siap diunduh sebagai Word. Arsip tersimpan di browser ini.
+ * transkrip) siap diunduh sebagai Word. Arsip dibagi ke seluruh tim lewat database;
+ * selama tabelnya belum ada, arsip disimpan di browser ini seperti sebelumnya.
  */
 
 const ARCHIVE_KEY = "bdpm-notulen-v1";
@@ -58,7 +62,14 @@ function download(content: string, fileName: string, type: string) {
 const downloadWord = (markdown: string, date: string) =>
   download(notulenToWordHtml(markdown, notulenFileName(date)), `${notulenFileName(date)}.doc`, "application/msword");
 
-export function NotulenCard({ data }: { data: DashboardResponse }) {
+export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: Actor }) {
+  const api = getBdpmApi();
+  const { state: team, reload: reloadTeam } = useLoad(() => api.listNotulen(), "notulen");
+  const teamReady = team.kind === "ok" && team.data.ready;
+  const shared = teamReady ? team.data.notulen : [];
+  const canShare = teamReady && actor.roles.length > 0;
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
   const today = todayWib();
   const [date, setDate] = useState(() => lastMeetingOnOrBefore(today));
   const [participants, setParticipants] = useState("");
@@ -67,6 +78,7 @@ export function NotulenCard({ data }: { data: DashboardResponse }) {
   const [transcript, setTranscript] = useState("");
   const [sourceName, setSourceName] = useState("");
   const [result, setResult] = useState<string | null>(null);
+  const [resultDate, setResultDate] = useState(date);
   const [message, setMessage] = useState<string | null>(null);
   const [archive, setArchive] = useState<SavedNotulen[]>(readArchive);
   const lineCount = transcript.trim() ? parseTranscript(transcript).length : 0;
@@ -93,21 +105,69 @@ export function NotulenCard({ data }: { data: DashboardResponse }) {
       setMessage("Tempel atau unggah transkrip rapat dulu.");
       return;
     }
+    setResultDate(date);
     setResult(
       buildNotulen({ date, participants, notetaker, extraNotes, sourceName, transcript, ideas: data.ideas, today }),
     );
     setMessage(null);
   }
 
-  function save() {
-    if (!result) return;
-    const next = [{ id: newEntryId("notulen"), date, savedAt: new Date().toISOString(), markdown: result }, ...archive].slice(0, 30);
+  /** Tanggal ikut disimpan saat notulen dibuat, supaya arsip tidak salah tanggal bila isian diubah. */
+  function saveLocal(markdown: string, on: string) {
+    const next = [{ id: newEntryId("notulen"), date: on, savedAt: new Date().toISOString(), markdown }, ...archive].slice(0, 30);
     if (writeArchive(next)) {
       setArchive(next);
-      setMessage("Notulen disimpan ke arsip (di browser ini).");
+      setMessage("Notulen disimpan di browser ini saja. Arsip tim belum aktif.");
     } else {
       setMessage("Gagal menyimpan: penyimpanan browser penuh/ditolak. Unduh file Word-nya saja.");
     }
+  }
+
+  async function task(run: () => Promise<string>) {
+    setBusy(true);
+    try {
+      setMessage(await run());
+    } catch {
+      setMessage("Terjadi kesalahan tak terduga. Coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function share(markdown: string, on: string, localId?: string): Promise<string> {
+    const res = await api.addNotulen({ meetingOn: on, markdown });
+    if (!isOk(res)) return `Belum tersimpan ke arsip tim: ${errorMessage(res)}`;
+    if (localId) remove(localId);
+    reloadTeam();
+    return "Notulen tersimpan di arsip tim. Semua anggota bisa membukanya.";
+  }
+
+  const save = () => {
+    if (!result) return;
+    if (canShare) void task(() => share(result, resultDate));
+    else saveLocal(result, resultDate);
+  };
+
+  const openShared = (id: string, use: (n: NotulenFull) => void) =>
+    void task(async () => {
+      const res = await api.getNotulen(id);
+      if (!isOk(res)) return `Notulen belum bisa dibuka: ${errorMessage(res)}`;
+      use(res.notulen);
+      return "Notulen dibuka dari arsip tim.";
+    });
+
+  const removeShared = (id: string) =>
+    void task(async () => {
+      const res = await api.deleteNotulen(id);
+      setAsking(null);
+      reloadTeam();
+      return isOk(res) ? "Notulen dihapus dari arsip tim." : `Belum terhapus: ${errorMessage(res)}`;
+    });
+
+  function show(markdown: string, on: string) {
+    setResult(markdown);
+    setResultDate(on);
+    setDate(on);
   }
 
   function remove(id: string) {
@@ -196,10 +256,10 @@ export function NotulenCard({ data }: { data: DashboardResponse }) {
         <button type="button" className="btn-yellow" onClick={generate}>Buat notulen</button>
         {result ? (
           <>
-            <button type="button" className="btn-accent" onClick={() => downloadWord(result, date)}>Unduh Word (.doc)</button>
-            <button type="button" className="chip" onClick={() => download(result, `${notulenFileName(date)}.md`, "text/markdown;charset=utf-8")}>Unduh .md</button>
+            <button type="button" className="btn-accent" onClick={() => downloadWord(result, resultDate)}>Unduh Word (.doc)</button>
+            <button type="button" className="chip" onClick={() => download(result, `${notulenFileName(resultDate)}.md`, "text/markdown;charset=utf-8")}>Unduh .md</button>
             <button type="button" className="chip" onClick={() => copy(result, "Notulen lengkap tersalin.")}>Salin teks</button>
-            <button type="button" className="chip" onClick={save}>Simpan ke arsip</button>
+            {canShare || team.kind !== "loading" ? <button type="button" className="chip" disabled={busy} onClick={save}>{canShare ? "Simpan ke arsip tim" : "Simpan di browser ini"}</button> : null}
           </>
         ) : null}
       </div>
@@ -212,14 +272,52 @@ export function NotulenCard({ data }: { data: DashboardResponse }) {
             title="Pratinjau notulen"
             sandbox=""
             className="h-[480px] w-full bg-white"
-            srcDoc={notulenToWordHtml(result, notulenFileName(date))}
+            srcDoc={notulenToWordHtml(result, notulenFileName(resultDate))}
           />
+        </div>
+      ) : null}
+
+      {team.kind === "error" ? (
+        <p className="mt-3 text-xs text-danger" role="alert">
+          Arsip tim gagal dimuat: {errorMessage(team.error)}{" "}
+          <button type="button" className="link" onClick={reloadTeam}>Coba lagi</button>
+        </p>
+      ) : null}
+      {teamReady ? (
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="text-xs font-semibold text-muted-foreground">Arsip notulen tim (bisa dibuka semua anggota)</p>
+          {shared.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">Belum ada notulen di arsip tim.</p> : null}
+          <ul className="mt-1 flex flex-col divide-y divide-slate-100">
+            {shared.map((n) => (
+              <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span>
+                  <span className="font-semibold">{formatTanggalPanjang(n.meetingOn)}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">disimpan {formatTanggalPanjang(todayWib(new Date(n.createdAt)))}</span>
+                </span>
+                {asking === n.id ? (
+                  <span className="flex flex-wrap items-center gap-2 text-xs">
+                    Hapus untuk semua anggota?
+                    <button type="button" className="btn-danger is-solid" disabled={busy} onClick={() => removeShared(n.id)}>Ya, hapus</button>
+                    <button type="button" className="btn-line" disabled={busy} onClick={() => setAsking(null)}>Batal</button>
+                  </span>
+                ) : (
+                  <span className="flex gap-1.5">
+                    <button type="button" className="chip text-xs" disabled={busy} onClick={() => openShared(n.id, (full) => downloadWord(full.markdown, full.meetingOn))}>Unduh Word</button>
+                    <button type="button" className="chip text-xs" disabled={busy} onClick={() => openShared(n.id, (full) => show(full.markdown, full.meetingOn))}>Lihat</button>
+                    {actor.roles.length > 0 && (n.createdBy === actor.userId || actor.roles.includes("atasan")) ? (
+                      <button type="button" className="chip text-xs" disabled={busy} onClick={() => setAsking(n.id)} aria-label={`Hapus notulen tim ${n.meetingOn}`}>Hapus</button>
+                    ) : null}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 
       {archive.length > 0 ? (
         <div className="mt-3 border-t border-border pt-3">
-          <p className="text-xs font-semibold text-muted-foreground">Arsip notulen (tersimpan di browser ini)</p>
+          <p className="text-xs font-semibold text-muted-foreground">{canShare ? "Masih di browser ini, belum dilihat tim" : "Arsip notulen (tersimpan di browser ini)"}</p>
           <ul className="mt-1 flex flex-col divide-y divide-slate-100">
             {archive.map((n) => (
               <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
@@ -229,7 +327,8 @@ export function NotulenCard({ data }: { data: DashboardResponse }) {
                 </span>
                 <span className="flex gap-1.5">
                   <button type="button" className="chip text-xs" onClick={() => downloadWord(n.markdown, n.date)}>Unduh Word</button>
-                  <button type="button" className="chip text-xs" onClick={() => { setResult(n.markdown); setDate(n.date); }}>Lihat</button>
+                  <button type="button" className="chip text-xs" onClick={() => show(n.markdown, n.date)}>Lihat</button>
+                  {canShare ? <button type="button" className="chip text-xs" disabled={busy} onClick={() => void task(() => share(n.markdown, n.date, n.id))}>Kirim ke arsip tim</button> : null}
                   <button type="button" className="chip text-xs" onClick={() => remove(n.id)} aria-label={`Hapus notulen ${n.date}`}>Hapus</button>
                 </span>
               </li>

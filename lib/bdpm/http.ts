@@ -50,7 +50,7 @@ function fail(httpStatus: number, body: ApiError): Response {
 export const notFound = (): BdpmHttpError => new BdpmHttpError(404, { status: "not_found" });
 export const forbidden = (reason?: string): BdpmHttpError =>
   new BdpmHttpError(403, reason ? { status: "forbidden", reason } : { status: "forbidden" });
-export const conflict = (): BdpmHttpError => new BdpmHttpError(409, { status: "conflict" });
+export const conflict = (detail?: string): BdpmHttpError => new BdpmHttpError(409, detail ? { status: "conflict", detail } : { status: "conflict" });
 export const invalid = (path: string, message: string): BdpmHttpError =>
   new BdpmHttpError(400, { status: "invalid", issues: [{ path, message }] });
 

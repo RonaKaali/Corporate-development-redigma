@@ -1,9 +1,10 @@
 import type { IdeaSummary, Stage, WeeklyDecisionKind } from "./types";
-import { PROJECT_STEPS, formatTanggalId, picLabel, progressValue } from "./tracker";
+import { PROJECT_STEPS, formatTanggalId, picLabel, progressValue, splitPicNames } from "./tracker";
 import {
   clarityMissing,
   currentStepIndex,
   daysBetween,
+  decisionsForMeeting,
   handoverStatus,
   lastUpdateOn,
   needsFollowUp,
@@ -14,6 +15,8 @@ import {
  * Alat bantu operasional Corporate Development (dasbor, pipeline, weekly).
  * Semua fungsi murni: data masuk → daftar/angka keluar.
  */
+
+export { splitPicNames };
 
 /** Index langkah besar (0–4) untuk sebuah tahap; -1 untuk "tidak dilanjutkan". */
 export function stepIndexOf(stage: Stage): number {
@@ -80,7 +83,7 @@ export function attentionItems(ideas: readonly IdeaSummary[], today: string): At
       push("kejelasan_kurang", `${clarityMissing(wp.clarity).length} pertanyaan kejelasan belum dijawab`, "sedang");
     }
     if (isStale(idea, today)) {
-      const last = lastUpdateOn(wp);
+      const last = lastUpdateOn(wp, today);
       push("follow_up", last ? `Tidak ada update sejak ${formatTanggalId(last)}` : "Belum pernah update progres", "sedang");
     }
   }
@@ -98,14 +101,6 @@ export interface PicLoad {
   stale: number;
   avgProgress: number | null;
   ideaIds: string[];
-}
-
-/** "Hilal & Mojo" → ["Hilal", "Mojo"]. */
-export function splitPicNames(value: string | null | undefined): string[] {
-  return (value ?? "")
-    .split(/\s*(?:&|,|\/|\bdan\b)\s*/i)
-    .map((n) => n.trim())
-    .filter(Boolean);
 }
 
 /** Beban kerja per orang dari proyek aktif (selesai/tidak dilanjutkan tidak dihitung). */
@@ -242,8 +237,8 @@ export function weeklySummaryText(ideas: readonly IdeaSummary[], meetingDate: st
     const idx = currentStepIndex(wp.steps);
     if (wp.steps.length && idx >= 0) lines.push(`  Langkah: ${idx + 1}/${wp.steps.length} ${wp.steps[idx].title}`);
     if (idea.onHold && wp.holdReason) lines.push(`  Alasan hold: ${wp.holdReason}`);
-    const decision = [...wp.decisions].sort((a, b) => b.on.localeCompare(a.on))[0];
-    if (decision && decision.on === meetingDate) {
+    const decision = decisionsForMeeting(wp.decisions, meetingDate).sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id))[0];
+    if (decision) {
       lines.push(`  Keputusan: ${DECISION_KIND_LABELS[decision.decision]}${decision.note ? ` — ${decision.note}` : ""}`);
     }
     if (isStale(idea, today)) lines.push("  ⚠ Perlu update progres");

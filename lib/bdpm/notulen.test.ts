@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildNotulen, formatTanggalPanjang, linesMentioning, notulenFileName, notulenToWordHtml, parseTranscript } from "./notulen";
-import { emptyWorkplan, lastMeetingOnOrBefore, meetingDateFor } from "./workplan";
+import { emptyWorkplan, lastMeetingOnOrBefore } from "./workplan";
 import type { IdeaSummary } from "./types";
 
 const WHISPER = `TRANSKRIP LENGKAP — CORPORATE DEVELOPMENT
@@ -89,9 +89,7 @@ describe("notulen", () => {
     expect(formatTanggalPanjang("2026-12-24")).toBe("Kamis, 24 Desember 2026");
   });
 
-  it("tanggal rapat: keputusan dicatat ke Kamis ini/berikutnya, notulen ke Kamis terakhir", () => {
-    expect(meetingDateFor(new Date("2026-12-22T02:00:00Z"))).toBe("2026-12-24"); // Selasa
-    expect(meetingDateFor(new Date("2026-12-24T09:00:00Z"))).toBe("2026-12-24"); // Kamis sore
+  it("tanggal rapat notulen = Kamis terakhir", () => {
     expect(lastMeetingOnOrBefore("2026-12-25")).toBe("2026-12-24");
     expect(lastMeetingOnOrBefore("2026-12-24")).toBe("2026-12-24");
     expect(lastMeetingOnOrBefore("2026-12-22")).toBe("2026-12-17");

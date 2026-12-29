@@ -96,6 +96,8 @@ export const FIELD_LABELS: Record<string, string> = {
   "closing.mentoring_pic_id": "PIC mentoring",
   "closing.prepared_by": "Penyusun penutupan",
   "closing.signed_off_by": "Tanda tangan atasan",
+  "handover.used_by_user": "Sudah dipakai user penerima",
+  "handover.maintenance_to_data_it": "Maintenance diserahkan ke Data IT",
 };
 
 export function stageTitle(stage: Stage): string {

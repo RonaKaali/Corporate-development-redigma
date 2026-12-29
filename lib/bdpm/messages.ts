@@ -22,6 +22,7 @@ export function errorMessage(error: ApiError): string {
     case "not_found":
       return "Data tidak ditemukan. Mungkin sudah dihapus.";
     case "conflict":
+      if (error.detail) return error.detail;
       return error.currentStage
         ? `Tahap ide sudah berubah ke ${STAGE_LABELS[error.currentStage]}. Muat ulang lalu coba lagi.`
         : "Data sudah berubah atau bentrok. Muat ulang lalu coba lagi.";

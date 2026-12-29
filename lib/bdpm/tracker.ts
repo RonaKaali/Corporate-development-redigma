@@ -26,10 +26,21 @@ export function picLabel(idea: IdeaSummary): string | null {
   return name ? name : null;
 }
 
+/** "Hilal & Mojo" → ["Hilal", "Mojo"]. */
+export function splitPicNames(value: string | null | undefined): string[] {
+  return (value ?? "")
+    .split(/\s*(?:&|,|\/|\bdan\b)\s*/i)
+    .map((n) => n.trim())
+    .filter(Boolean);
+}
+
+const samePerson = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 export function filterTrackerIdeas(ideas: IdeaSummary[], filter: TrackerFilter): IdeaSummary[] {
   const q = (filter.query ?? "").trim().toLowerCase();
+  const pic = filter.pic && filter.pic !== "semua" ? filter.pic : null;
   return ideas.filter((idea) => {
-    if (filter.pic && filter.pic !== "semua" && picLabel(idea) !== filter.pic) return false;
+    if (pic && !splitPicNames(idea.picName).some((name) => samePerson(name, pic))) return false;
     if (filter.stage && filter.stage !== "semua" && idea.currentStage !== filter.stage) return false;
     if (filter.stages && !filter.stages.includes(idea.currentStage)) return false;
     if (filter.status === "hold") {
@@ -47,13 +58,13 @@ export function filterTrackerIdeas(ideas: IdeaSummary[], filter: TrackerFilter):
   });
 }
 
+/** Pilihan saringan PIC: satu nama per orang, juga untuk proyek yang dipegang berdua. */
 export function trackerPicOptions(ideas: IdeaSummary[]): string[] {
-  const names = new Set<string>();
-  for (const idea of ideas) {
-    const pic = picLabel(idea);
-    if (pic) names.add(pic);
+  const names: string[] = [];
+  for (const name of ideas.flatMap((idea) => splitPicNames(idea.picName))) {
+    if (!names.some((n) => samePerson(n, name))) names.push(name);
   }
-  return [...names].sort((a, b) => a.localeCompare(b, "id"));
+  return names.sort((a, b) => a.localeCompare(b, "id"));
 }
 
 /**

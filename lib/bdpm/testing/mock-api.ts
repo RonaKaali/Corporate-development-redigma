@@ -620,7 +620,7 @@ export function createMockApi(opts: {
         ["costEstimateRp", input.costEstimateRp],
         ["bigPlanBudgetRp", input.bigPlanBudgetRp],
       ] as const)
-        if (value !== undefined && (!Number.isInteger(value) || value < 0))
+        if (value != null && (!Number.isInteger(value) || value < 0))
           return invalid(key, "Nilai rupiah harus bilangan bulat non-negatif");
       const current: T.ProgramDoc = result.programDoc ?? {
         problem: null, goal: null, targetMetrics: null, scopeIn: null, scopeOut: null,
@@ -947,7 +947,7 @@ export function createMockApi(opts: {
       if (!assigned(result, "pm")) return denied();
       if (result.currentStage !== "penutupan") return locked();
       if (result.closing.signedOffBy) return { status: "conflict" };
-      if (input.mentoringPicId !== undefined && !isMemberId(input.mentoringPicId))
+      if (input.mentoringPicId != null && !isMemberId(input.mentoringPicId))
         return invalid("", "Anggota tidak ditemukan");
       result.closing = {
         ...result.closing,
@@ -974,5 +974,18 @@ export function createMockApi(opts: {
       save();
       return { status: "ok", closing: result.closing };
     },
+    // Ditambahkan 29 Des 2026; perilakunya diuji lewat demo-api dan rute server, bukan tiruan ini.
+    updateSprint: async () => ({ status: "error" }),
+    updateRisk: async () => ({ status: "error" }),
+    updateWeeklyReport: async () => ({ status: "error" }),
+    deleteSprint: async () => ({ status: "error" }),
+    deleteBacklog: async () => ({ status: "error" }),
+    deleteTask: async () => ({ status: "error" }),
+    deleteRisk: async () => ({ status: "error" }),
+    deleteCostEntry: async () => ({ status: "error" }),
+    listNotulen: async () => ({ status: "error" }),
+    getNotulen: async () => ({ status: "error" }),
+    addNotulen: async () => ({ status: "error" }),
+    deleteNotulen: async () => ({ status: "error" }),
   };
 }

@@ -6,6 +6,7 @@ import { isOk } from "@/lib/bdpm/api";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { formatTanggalPanjang, meetingToMarkdown, notulenToWordHtml, parseTranscript } from "@/lib/bdpm/notulen";
+import { meetingsWith, saveIdeaSafely } from "@/lib/bdpm/safe-save";
 import { newEntryId, normalizeWorkplan, sortedMeetings, todayWib } from "@/lib/bdpm/workplan";
 import type { IdeaDetail, WorkplanMeeting } from "@/lib/bdpm/types";
 
@@ -32,15 +33,21 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
   const wp = normalizeWorkplan(idea.workplan);
   const meetings = sortedMeetings(wp.meetings);
   const [form, setForm] = useState<WorkplanMeeting | null>(null);
+  /** Notulensi yang sedang diubah, persis seperti saat dibuka. */
+  const [opened, setOpened] = useState<WorkplanMeeting | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function save(next: WorkplanMeeting[]) {
+  async function save(change: (fresh: WorkplanMeeting[]) => WorkplanMeeting[] | null) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api.updateIdea(idea.id, { workplan: { ...wp, meetings: next } });
+      const res = await saveIdeaSafely(api, idea.id, (fresh) => {
+        const now = normalizeWorkplan(fresh.workplan);
+        const next = change(now.meetings);
+        return next ? { workplan: { ...now, meetings: next } } : null;
+      });
       if (isOk(res)) {
         setForm(null);
         setAsking(null);
@@ -60,7 +67,8 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
     if (!form.notes.trim() && !form.followUp.trim()) return setError("Isi hasil meeting atau tindak lanjutnya dulu.");
     if (form.notes.length > MAX_NOTES) return setError(`Hasil meeting terlalu panjang (${form.notes.length.toLocaleString("id-ID")} dari maksimal ${MAX_NOTES.toLocaleString("id-ID")} huruf). Ringkas dulu.`);
     if (form.nextOn && form.nextOn <= form.on) return setError("Meeting berikutnya harus setelah tanggal meeting ini.");
-    void save(form.id ? wp.meetings.map((m) => (m.id === form.id ? form : m)) : [...wp.meetings, { ...form, id: newEntryId("meeting") }]);
+    const added = { ...form, id: form.id || newEntryId("meeting") };
+    void save((fresh) => (opened ? meetingsWith(fresh, opened, form) : [...fresh, added]));
   }
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
@@ -87,7 +95,7 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
           <p className="text-xs text-muted-foreground">Hasil setiap meeting proyek ini. Bisa dilihat semua tim, dan tanggalnya muncul di Kalender.</p>
         </div>
         {canEdit && !form ? (
-          <button type="button" className="btn-yellow" onClick={() => { setError(null); setForm(blank()); }}>+ Tambah notulensi</button>
+          <button type="button" className="btn-yellow" onClick={() => { setError(null); setOpened(null); setForm(blank()); }}>+ Tambah notulensi</button>
         ) : null}
       </div>
       <FormError message={error} />
@@ -159,14 +167,14 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
                     <button type="button" className="chip text-xs" onClick={() => downloadWord(idea.title, m)}>Unduh Word</button>
                     {canEdit && asking !== m.id ? (
                       <>
-                        <button type="button" className="chip text-xs" disabled={busy} onClick={() => { setError(null); setForm(m); }}>Ubah</button>
+                        <button type="button" className="chip text-xs" disabled={busy} onClick={() => { setError(null); setOpened(m); setForm(m); }}>Ubah</button>
                         <button type="button" className="chip text-xs" disabled={busy} onClick={() => setAsking(m.id)}>Hapus</button>
                       </>
                     ) : null}
                     {canEdit && asking === m.id ? (
                       <span className="flex flex-wrap items-center gap-2 text-xs">
                         Hapus notulensi ini?
-                        <button type="button" className="btn-danger is-solid" disabled={busy} onClick={() => void save(wp.meetings.filter((x) => x.id !== m.id))}>{busy ? "Menghapus..." : "Ya, hapus"}</button>
+                        <button type="button" className="btn-danger is-solid" disabled={busy} onClick={() => void save((fresh) => fresh.filter((x) => x.id !== m.id))}>{busy ? "Menghapus..." : "Ya, hapus"}</button>
                         <button type="button" className="btn-line" disabled={busy} onClick={() => setAsking(null)}>Batal</button>
                       </span>
                     ) : null}

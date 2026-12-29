@@ -3,14 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BdpmPage, useLoad, LoadView } from "@/components/bdpm/common";
+import { BdpmPage, dashboardWithActor, useLoad, LoadView, type DashboardWithActor } from "@/components/bdpm/common";
 import { EmptyState } from "@/components/bdpm/screen-state";
 import { DashboardCostRollup } from "@/components/bdpm/cost-rollup";
 import { ProjectTracker } from "@/components/bdpm/project-tracker";
 import { TimelineCard } from "@/components/bdpm/timeline-card";
 import { AlertIcon, CalendarIcon, PlusIcon, UsersIcon, picColor } from "@/components/bdpm/ui-bits";
 import { getBdpmApi } from "@/lib/bdpm/source";
-import type { DashboardResponse, IdeaSummary } from "@/lib/bdpm/types";
+import { canEditProject } from "@/lib/bdpm/project-access";
+import type { Actor, DashboardResponse, IdeaSummary } from "@/lib/bdpm/types";
 import { PROJECT_STEPS, formatTanggalId, progressValue } from "@/lib/bdpm/tracker";
 import { actionHref, attentionActions, attentionItems, groupAttention, picWorkload, stepIndexOf, type AttentionItem } from "@/lib/bdpm/ops";
 import { personHref } from "@/lib/bdpm/people";
@@ -103,10 +104,11 @@ function StepStrip({ ideas, step, onPick }: { ideas: IdeaSummary[]; step: number
   );
 }
 
-function AttentionCard({ items, ideas, onChanged }: { items: AttentionItem[]; ideas: IdeaSummary[]; onChanged: () => void }) {
+function AttentionCard({ items, ideas, actor, onChanged }: { items: AttentionItem[]; ideas: IdeaSummary[]; actor: Actor; onChanged: () => void }) {
   const [all, setAll] = useState(false);
   const [updating, setUpdating] = useState<IdeaSummary | null>(null);
   const rows = groupAttention(items);
+  const editable = new Set(ideas.filter((i) => canEditProject(i, actor)).map((i) => i.id));
   const shown = all ? rows : rows.slice(0, 6);
   return (
     <section className="ocard min-w-0" aria-labelledby="perhatian">
@@ -132,7 +134,7 @@ function AttentionCard({ items, ideas, onChanged }: { items: AttentionItem[]; id
                   </span>
                 </span>
                 <span className="block text-xs text-muted-foreground">{row.labels.join(" · ")}</span>
-                <span className="mt-2 flex flex-wrap gap-1.5">
+                {editable.has(row.ideaId) ? <span className="mt-2 flex flex-wrap gap-1.5">
                   {attentionActions(row.kinds).map((action) =>
                     action.kind === "quick_update" ? (
                       <button
@@ -149,7 +151,7 @@ function AttentionCard({ items, ideas, onChanged }: { items: AttentionItem[]; id
                       </Link>
                     ),
                   )}
-                </span>
+                </span> : null}
               </span>
             </li>
           ))}
@@ -226,7 +228,7 @@ function WorkloadCard({ ideas, today }: { ideas: IdeaSummary[]; today: string })
 
 export function DashboardScreen() {
   const api = getBdpmApi();
-  const loadState = useLoad(() => api.dashboard(), "dashboard");
+  const loadState = useLoad(() => dashboardWithActor(api), "dashboard");
   const router = useRouter();
   const [step, setStep] = useState<number | null>(null);
   const pickStep = (index: number) => {
@@ -244,7 +246,7 @@ export function DashboardScreen() {
       }
     >
       <LoadView state={loadState.state} reload={loadState.reload}>
-        {(data: DashboardResponse) => {
+        {(data: DashboardWithActor) => {
           const today = todayWib();
           if (data.ideas.length === 0) {
             return (
@@ -263,7 +265,7 @@ export function DashboardScreen() {
               <Hero data={data} attention={attention} today={today} />
               <StepStrip ideas={data.ideas} step={step} onPick={pickStep} />
               <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-                <AttentionCard items={attention} ideas={data.ideas} onChanged={loadState.reload} />
+                <AttentionCard items={attention} ideas={data.ideas} actor={data.actor} onChanged={loadState.reload} />
                 <WorkloadCard ideas={data.ideas} today={today} />
               </div>
               <TimelineCard ideas={data.ideas} today={today} />

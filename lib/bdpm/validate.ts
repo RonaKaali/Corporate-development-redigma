@@ -9,6 +9,7 @@ import type {
   EscalationDecisionInput,
   EscalationInput,
   InterviewInput,
+  NotulenInput,
   ProgramDocInput,
   RagOverrideInput,
   RiskInput,
@@ -69,6 +70,15 @@ function text(max: number, nonEmpty: boolean): Check {
     return trimmed;
   };
 }
+
+/** Waktu dari database dikirim balik apa adanya (ketelitian mikrodetik dipertahankan). */
+const timestamp: Check = (value, path, issues) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})$/.test(value)) {
+    issues.push({ path, message: "format waktu salah" });
+    return undefined;
+  }
+  return value;
+};
 
 const uuid: Check = (value, path, issues) => {
   if (typeof value !== "string" || !UUID.test(value)) {
@@ -267,9 +277,13 @@ export function parseUpdateIdea(body: unknown): UpdateIdeaInput {
       summary: opt(text(LONG, false)),
       pmId: opt(nullable(uuid)),
       atasanId: opt(uuid),
+      expectedUpdatedAt: opt(timestamp),
       ...objectiveFields,
     },
     true,
+    (out, issues) => {
+      if (Object.keys(out).length === 1 && "expectedUpdatedAt" in out) issues.push({ path: "", message: "tidak ada perubahan" });
+    },
   );
 }
 
@@ -320,8 +334,8 @@ export function parseProgramDoc(body: unknown): ProgramDocInput {
       benefitEstimate: t,
       bigPlanFlow: t,
       bigPlanMilestones: t,
-      costEstimateRp: opt(rupiah),
-      bigPlanBudgetRp: opt(rupiah),
+      costEstimateRp: opt(nullable(rupiah)),
+      bigPlanBudgetRp: opt(nullable(rupiah)),
     },
     true,
   );
@@ -473,10 +487,17 @@ export function parseClosing(body: unknown): ClosingInput {
       targetVsActual: t,
       lessons: t,
       mentoringPlan: t,
-      mentoringPicId: opt(uuid),
+      mentoringPicId: opt(nullable(uuid)),
     },
     true,
   );
+}
+
+/** Batas panjang satu notulen weekly (termasuk lampiran transkrip). */
+export const MAX_NOTULEN_CHARS = 2_000_000;
+
+export function parseNotulen(body: unknown): NotulenInput {
+  return run<NotulenInput>(body, { meetingOn: req(date), markdown: req(text(MAX_NOTULEN_CHARS, true)) }, false);
 }
 
 export function parseUuidParam(value: string, path: string): string {

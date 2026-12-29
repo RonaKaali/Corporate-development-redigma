@@ -1,7 +1,7 @@
 import type { ApiResult, BdpmApi } from "./api";
 import type * as T from "./types";
 import { STAGES } from "./types";
-import { normalizeWorkplan } from "./workplan";
+import { handoverMissing, normalizeWorkplan } from "./workplan";
 
 /**
  * API mode demo lokal (NEXT_PUBLIC_BDPM_DEMO=1).
@@ -52,6 +52,7 @@ interface DemoState {
   version: 1 | 2;
   counter: number;
   ideas: StoredIdea[];
+  notulen?: T.NotulenFull[];
 }
 
 const MEMBERS: T.Member[] = [
@@ -349,6 +350,26 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
   const notFound = <P,>(): ApiResult<P> => ({ status: "not_found" });
   const touch = (idea: StoredIdea) => { idea.updatedAt = new Date().toISOString(); save(); };
 
+  type ChildList = "sprints" | "backlog" | "tasks" | "risks" | "weeklyReports" | "costEntries";
+  const drop = (id: string, list: ChildList, childId: string): ApiResult<object> => {
+    const idea = find(id);
+    const rows: { id: string }[] | undefined = idea?.[list];
+    const at = rows?.findIndex((row) => row.id === childId) ?? -1;
+    if (!idea || !rows || at < 0) return { status: "not_found" };
+    rows.splice(at, 1);
+    touch(idea);
+    return { status: "ok" };
+  };
+  function edit<P>(id: string, list: ChildList, childId: string, input: object, key: string): ApiResult<P> {
+    const idea = find(id);
+    const rows: { id: string }[] | undefined = idea?.[list];
+    const row = rows?.find((item) => item.id === childId);
+    if (!idea || !row) return { status: "not_found" };
+    Object.assign(row, Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)));
+    touch(idea);
+    return { status: "ok", [key]: clone(row) } as unknown as ApiResult<P>;
+  }
+
   return {
     async me() { return ok({ actor: clone(ACTOR) }); },
     async members(role) {
@@ -417,6 +438,7 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
     async updateIdea(id, input) {
       const idea = find(id);
       if (!idea) return notFound();
+      if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== idea.updatedAt) return { status: "conflict" };
       if (input.title !== undefined) idea.title = input.title;
       if (input.summary !== undefined) idea.summary = input.summary;
       if (input.pmId !== undefined) idea.pmId = input.pmId;
@@ -457,6 +479,10 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
       const allowed = allowedActions(idea);
       const action = allowed.find((a) => a.decision === input.decision && a.toStage === input.toStage);
       if (!action && input.decision !== "escalate") return { status: "illegal_transition", allowed };
+      if (input.decision === "close" && input.toStage === "selesai") {
+        const missing = handoverMissing(normalizeWorkplan(idea.workplan).handover);
+        if (missing.length > 0) return { status: "criteria_unmet", missing };
+      }
       const from = idea.currentStage;
       const transition: T.StageTransition = {
         id: nextId("transisi"), ideaId: idea.id, fromStage: from, toStage: input.toStage,
@@ -526,19 +552,12 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
       const idea = find(id);
       if (!idea) return notFound();
       const prev = idea.programDoc;
-      idea.programDoc = {
-        problem: input.problem ?? prev?.problem ?? null,
-        goal: input.goal ?? prev?.goal ?? null,
-        targetMetrics: input.targetMetrics ?? prev?.targetMetrics ?? null,
-        scopeIn: input.scopeIn ?? prev?.scopeIn ?? null,
-        scopeOut: input.scopeOut ?? prev?.scopeOut ?? null,
-        costEstimateRp: input.costEstimateRp ?? prev?.costEstimateRp ?? null,
-        benefitEstimate: input.benefitEstimate ?? prev?.benefitEstimate ?? null,
-        bigPlanFlow: input.bigPlanFlow ?? prev?.bigPlanFlow ?? null,
-        bigPlanMilestones: input.bigPlanMilestones ?? prev?.bigPlanMilestones ?? null,
-        bigPlanBudgetRp: input.bigPlanBudgetRp ?? prev?.bigPlanBudgetRp ?? null,
-        updatedAt: new Date().toISOString(), updatedBy: DEMO_USER_ID,
+      const empty = {
+        problem: null, goal: null, targetMetrics: null, scopeIn: null, scopeOut: null, costEstimateRp: null,
+        benefitEstimate: null, bigPlanFlow: null, bigPlanMilestones: null, bigPlanBudgetRp: null,
       };
+      const given = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+      idea.programDoc = { ...empty, ...prev, ...given, updatedAt: new Date().toISOString(), updatedBy: DEMO_USER_ID };
       touch(idea);
       return ok({ programDoc: clone(idea.programDoc) });
     },
@@ -595,6 +614,20 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
       Object.assign(task, input); touch(idea);
       return ok({ task: clone(task) });
     },
+    updateSprint: async (id, childId, input) => edit(id, "sprints", childId, input, "sprint"),
+    updateRisk: async (id, childId, input) => edit(id, "risks", childId, input, "risk"),
+    updateWeeklyReport: async (id, childId, input) => edit(id, "weeklyReports", childId, input, "weeklyReport"),
+    deleteSprint: async (id, childId) => {
+      for (const item of find(id)?.backlog ?? []) if (item.sprintId === childId) item.sprintId = null;
+      return drop(id, "sprints", childId);
+    },
+    deleteBacklog: async (id, childId) => {
+      for (const task of find(id)?.tasks ?? []) if (task.backlogItemId === childId) task.backlogItemId = null;
+      return drop(id, "backlog", childId);
+    },
+    deleteTask: async (id, childId) => drop(id, "tasks", childId),
+    deleteRisk: async (id, childId) => drop(id, "risks", childId),
+    deleteCostEntry: async (id, childId) => drop(id, "costEntries", childId),
     async addScopeChange(id, input) {
       const idea = find(id);
       if (!idea) return notFound();
@@ -633,6 +666,7 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
     async addWeeklyReport(id, input) {
       const idea = find(id);
       if (!idea) return notFound();
+      if (idea.weeklyReports.some((w) => w.weekStart === input.weekStart)) return { status: "conflict" };
       const weeklyReport: T.WeeklyReport = {
         id: nextId("weekly"), weekStart: input.weekStart, done: input.done, next: input.next,
         blockers: input.blockers ?? "", demoable: input.demoable ?? "",
@@ -693,9 +727,30 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
     async signOff(id) {
       const idea = find(id);
       if (!idea) return notFound();
+      if (!idea.closing.preparedBy) return { status: "conflict", detail: "Penutupan belum diisi. Minta PM mengisi dan menyimpannya dulu, baru ditandatangani." };
       idea.closing = { ...idea.closing, signedOffBy: DEMO_USER_ID, signedOffAt: new Date().toISOString() };
       touch(idea);
       return ok({ closing: clone(idea.closing) });
+    },
+    async listNotulen() {
+      const items = (load().notulen ?? []).map(({ id, meetingOn, createdBy, createdAt }) => ({ id, meetingOn, createdBy, createdAt }));
+      return ok({ ready: true, notulen: items.sort((a, b) => b.meetingOn.localeCompare(a.meetingOn)) });
+    },
+    async getNotulen(id) {
+      const found = load().notulen?.find((n) => n.id === id);
+      return found ? ok({ notulen: clone(found) }) : notFound();
+    },
+    async addNotulen(input) {
+      const notulen: T.NotulenFull = { id: nextId("notulen"), ...input, createdBy: DEMO_USER_ID, createdAt: new Date().toISOString() };
+      load().notulen = [notulen, ...(load().notulen ?? [])];
+      save();
+      return ok({ notulen: clone(notulen) });
+    },
+    async deleteNotulen(id) {
+      const s = load();
+      s.notulen = (s.notulen ?? []).filter((n) => n.id !== id);
+      save();
+      return ok({ deleted: id });
     },
   };
 }

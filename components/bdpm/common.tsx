@@ -5,8 +5,8 @@ import Link from "next/link";
 import { BdpmShell } from "@/components/bdpm/shell";
 import { useSessionGate } from "@/components/bdpm/use-session";
 import { ErrorState } from "@/components/bdpm/screen-state";
-import { isOk, type ApiResult } from "@/lib/bdpm/api";
-import type { ApiError, ApiOk, Member, RagColor, Stage } from "@/lib/bdpm/types";
+import { isOk, type ApiResult, type BdpmApi } from "@/lib/bdpm/api";
+import type { Actor, ApiError, ApiOk, DashboardResponse, Member, RagColor, Stage } from "@/lib/bdpm/types";
 import { RAG_LABELS, stageTitle } from "@/lib/bdpm/labels";
 import { errorMessage, readErrorMessage } from "@/lib/bdpm/messages";
 
@@ -50,6 +50,16 @@ export function BdpmPage({
       </div>
     </BdpmShell>
   );
+}
+
+export type DashboardWithActor = DashboardResponse & { actor: Actor };
+
+/** Data dashboard plus siapa yang membuka, supaya tombol mengikuti hak aksesnya. */
+export async function dashboardWithActor(api: BdpmApi): Promise<ApiResult<DashboardWithActor>> {
+  const [data, me] = await Promise.all([api.dashboard(), api.me()]);
+  if (!isOk(data)) return data;
+  if (!isOk(me)) return me;
+  return { ...data, actor: me.actor };
 }
 
 export type LoadState<P> = { kind: "loading" } | { kind: "error"; error: ApiError } | { kind: "ok"; data: ApiOk<P> };

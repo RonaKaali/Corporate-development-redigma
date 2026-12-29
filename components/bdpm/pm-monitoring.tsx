@@ -5,10 +5,18 @@ import { canEdit } from "@/lib/bdpm/permissions";
 import { RAG_LABELS } from "@/lib/bdpm/labels";
 import { formatRp, todayWib, mondayOf, blockersText } from "@/lib/bdpm/messages";
 import { rollupByMonth } from "@/lib/bdpm/rollup";
-import type { Actor, IdeaDetail, Member, RagColor, CostKind } from "@/lib/bdpm/types";
+import type { Actor, IdeaDetail, Member, RagColor, CostKind, WeeklyReport } from "@/lib/bdpm/types";
 import { LoadView, RagBadge, useLoad, parseRp } from "./common";
-import { QuickForm, ReadList } from "./quick-form";
+import { QuickForm, ReadList, type FieldSpec } from "./quick-form";
+import { RowTools } from "./row-tools";
 import { CostRollupTable } from "./cost-rollup";
+
+const weeklyFields = (report?: WeeklyReport): FieldSpec[] => [
+  { name: "done", label: "Yang selesai", kind: "textarea", required: true, initial: report?.done },
+  { name: "next", label: "Rencana berikutnya", kind: "textarea", required: true, initial: report?.next },
+  { name: "blockers", label: "Hambatan", kind: "textarea", initial: report?.blockers },
+  { name: "demoable", label: "Hasil yang bisa dilihat/dicoba", kind: "textarea", initial: report?.demoable },
+];
 
 export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; actor: Actor; members: Member[]; onSaved: () => void }) {
   const api = getBdpmApi();
@@ -24,6 +32,10 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
         <LoadView state={state} reload={reload}>
           {(data) => {
             const rag = data.rag;
+            const refresh = () => {
+              reload();
+              onSaved();
+            };
             return (
               <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
@@ -60,11 +72,14 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
                   ) : (
                     <div className="flex flex-col gap-2">
                       {data.costEntries.map((c) => (
-                        <div key={c.id} className="flex justify-between border-b border-border pb-1 text-sm">
+                        <div key={c.id} className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-1 text-sm">
                           <div>
                             <span className="font-semibold capitalize">{c.kind}</span> ({c.period}): {formatRp(c.amountRp)}
                             {c.note ? <div className="text-xs text-muted-foreground">{c.note}</div> : null}
                           </div>
+                          {editable ? (
+                            <RowTools id={c.id} name={`${c.kind} ${formatRp(c.amountRp)}`} onDone={refresh} onDelete={() => api.deleteCostEntry(idea.id, c.id)} />
+                          ) : null}
                         </div>
                       ))}
                     </div>
@@ -124,6 +139,17 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
                               ["Bisa dilihat/dicoba", w.demoable],
                             ]}
                           />
+                          {editable ? (
+                            <RowTools
+                              id={w.id}
+                              name={`laporan minggu ${w.weekStart}`}
+                              onDone={refresh}
+                              edit={{
+                                onSubmit: (v) => api.updateWeeklyReport(idea.id, w.id, { done: v.done, next: v.next, blockers: v.blockers, demoable: v.demoable }),
+                                fields: weeklyFields(w),
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ))}
                     </div>
@@ -136,21 +162,21 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
                         reload();
                         onSaved();
                       }}
-                      onSubmit={(vals) =>
-                        api.addWeeklyReport(idea.id, {
+                      onSubmit={async (vals) => {
+                        const res = await api.addWeeklyReport(idea.id, {
                           weekStart: vals.weekStart ?? mondayOf(todayWib()),
                           done: vals.done ?? "",
                           next: vals.next ?? "",
                           blockers: vals.blockers ?? "",
                           demoable: vals.demoable ?? "",
-                        })
-                      }
+                        });
+                        return res.status === "conflict"
+                          ? { status: "invalid", issues: [{ path: "weekStart", message: "Laporan untuk minggu ini sudah ada. Pakai tombol Ubah di laporan itu." }] }
+                          : res;
+                      }}
                       fields={[
                         { name: "weekStart", label: "Minggu mulai (hari Senin)", kind: "monday", required: true, initial: mondayOf(todayWib()) },
-                        { name: "done", label: "Yang selesai", kind: "textarea", required: true },
-                        { name: "next", label: "Rencana berikutnya", kind: "textarea", required: true },
-                        { name: "blockers", label: "Hambatan", kind: "textarea", initial: "" },
-                        { name: "demoable", label: "Hasil yang bisa dilihat/dicoba", kind: "textarea" },
+                        ...weeklyFields(),
                       ]}
                     />
                   ) : null}
@@ -166,11 +192,10 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
                         reload();
                         onSaved();
                       }}
-                      onSubmit={(vals) =>
-                        api.setRagOverride(idea.id, {
-                          color: (vals.color as RagColor) || null,
-                          reason: vals.reason ?? "",
-                        })
+                      onSubmit={async (vals) =>
+                        vals.color && !vals.reason?.trim()
+                          ? { status: "invalid", issues: [{ path: "reason", message: "Alasan wajib diisi kalau warnanya ditentukan sendiri." }] }
+                          : api.setRagOverride(idea.id, { color: (vals.color as RagColor) || null, reason: vals.color ? (vals.reason ?? "") : "" })
                       }
                       fields={[
                         {
@@ -184,7 +209,7 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
                             { value: "merah", label: "Merah" },
                           ],
                         },
-                        { name: "reason", label: "Alasan", kind: "textarea", required: true },
+                        { name: "reason", label: "Alasan", kind: "textarea", hint: "Wajib bila memilih warna. Tidak perlu untuk Ikuti hitungan." },
                       ]}
                     />
                   </div>

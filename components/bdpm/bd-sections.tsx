@@ -127,16 +127,16 @@ export function ProgramDocSection({ idea, actor, members, onSaved }: { idea: Ide
             onDone={onSaved}
             onSubmit={(values) =>
               api.saveProgramDoc(idea.id, {
-                problem: values.problem || undefined,
-                goal: values.goal || undefined,
-                targetMetrics: values.targetMetrics || undefined,
-                scopeIn: values.scopeIn || undefined,
-                scopeOut: values.scopeOut || undefined,
-                costEstimateRp: parseRp(values.costEstimateRp ?? "") ?? undefined,
-                benefitEstimate: values.benefitEstimate || undefined,
-                bigPlanFlow: values.bigPlanFlow || undefined,
-                bigPlanMilestones: values.bigPlanMilestones || undefined,
-                bigPlanBudgetRp: parseRp(values.bigPlanBudgetRp ?? "") ?? undefined,
+                problem: values.problem ?? "",
+                goal: values.goal ?? "",
+                targetMetrics: values.targetMetrics ?? "",
+                scopeIn: values.scopeIn ?? "",
+                scopeOut: values.scopeOut ?? "",
+                costEstimateRp: parseRp(values.costEstimateRp ?? ""),
+                benefitEstimate: values.benefitEstimate ?? "",
+                bigPlanFlow: values.bigPlanFlow ?? "",
+                bigPlanMilestones: values.bigPlanMilestones ?? "",
+                bigPlanBudgetRp: parseRp(values.bigPlanBudgetRp ?? ""),
               })
             }
             fields={[
@@ -145,11 +145,11 @@ export function ProgramDocSection({ idea, actor, members, onSaved }: { idea: Ide
               { name: "targetMetrics", label: "Target angka", kind: "textarea", initial: doc?.targetMetrics ?? "" },
               { name: "scopeIn", label: "Lingkup masuk", kind: "textarea", initial: doc?.scopeIn ?? "" },
               { name: "scopeOut", label: "Lingkup keluar", kind: "textarea", initial: doc?.scopeOut ?? "" },
-              { name: "costEstimateRp", label: "Perkiraan biaya (Rp)", kind: "rp", hint: "Angka rupiah, tanpa titik juga boleh", initial: doc?.costEstimateRp ? String(doc.costEstimateRp) : "" },
+              { name: "costEstimateRp", label: "Perkiraan biaya (Rp)", kind: "rp", hint: "Angka rupiah, tanpa titik juga boleh", initial: doc?.costEstimateRp != null ? String(doc.costEstimateRp) : "" },
               { name: "benefitEstimate", label: "Perkiraan manfaat", kind: "textarea", initial: doc?.benefitEstimate ?? "" },
               { name: "bigPlanFlow", label: "Rencana besar: alur", kind: "textarea", initial: doc?.bigPlanFlow ?? "" },
               { name: "bigPlanMilestones", label: "Rencana besar: tenggat utama", kind: "textarea", initial: doc?.bigPlanMilestones ?? "" },
-              { name: "bigPlanBudgetRp", label: "Rencana besar: anggaran (Rp)", kind: "rp", hint: "Angka rupiah, tanpa titik juga boleh", initial: doc?.bigPlanBudgetRp ? String(doc.bigPlanBudgetRp) : "" },
+              { name: "bigPlanBudgetRp", label: "Rencana besar: anggaran (Rp)", kind: "rp", hint: "Angka rupiah, tanpa titik juga boleh", initial: doc?.bigPlanBudgetRp != null ? String(doc.bigPlanBudgetRp) : "" },
             ]}
           />
         ) : (

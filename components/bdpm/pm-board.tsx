@@ -3,13 +3,23 @@
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { canEdit } from "@/lib/bdpm/permissions";
 import { todayWib } from "@/lib/bdpm/messages";
-import type { Actor, IdeaDetail, Member, TaskStatus, BacklogStatus, RiskImpact, RiskStatus } from "@/lib/bdpm/types";
+import type { Actor, IdeaDetail, Member, TaskStatus, BacklogStatus, Risk, RiskImpact, RiskStatus } from "@/lib/bdpm/types";
 import { LoadView, useLoad, memberName } from "./common";
-import { QuickForm } from "./quick-form";
+import { QuickForm, type FieldSpec } from "./quick-form";
+import { RowTools } from "./row-tools";
 import { StatusStepper } from "./status-stepper";
 
 const RISK_STATUS: Record<string, string> = { terbuka: "Terbuka", baru: "Baru", tertutup: "Tertutup" };
 const RISK_IMPACT: Record<string, string> = { rendah: "Rendah", sedang: "Sedang", tinggi: "Tinggi" };
+
+const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+const riskFields = (risk?: Risk): FieldSpec[] => [
+  { name: "description", label: "Risiko", kind: "textarea", required: true, initial: risk?.description },
+  { name: "impact", label: "Dampak", kind: "select", options: options(RISK_IMPACT), initial: risk?.impact },
+  { name: "mitigation", label: "Mitigasi", kind: "textarea", required: true, initial: risk?.mitigation },
+  { name: "status", label: "Status", kind: "select", options: options(RISK_STATUS), initial: risk?.status },
+];
 
 export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDetail; actor: Actor; members: Member[]; onSaved: () => void }) {
   const api = getBdpmApi();
@@ -26,7 +36,11 @@ export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDeta
           {(data) => {
             const sprintOptions = [{ value: "", label: "Tanpa sprint" }, ...data.sprints.map((s) => ({ value: s.id, label: s.name }))];
             const backlogOptions = [{ value: "", label: "Tanpa backlog" }, ...data.backlog.map((b) => ({ value: b.id, label: b.title }))];
-            const memberOptions = members.map((m) => ({ value: m.userId, label: m.displayName }));
+            const memberOptions = [{ value: "", label: "Belum ditentukan" }, ...members.map((m) => ({ value: m.userId, label: m.displayName }))];
+            const refresh = () => {
+              reload();
+              onSaved();
+            };
 
             const backlogSteps = [
               { value: "backlog", label: "Backlog" },
@@ -55,6 +69,23 @@ export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDeta
                             {s.startsOn} – {s.endsOn}
                           </div>
                           <p className="whitespace-pre-wrap break-words">{s.goal}</p>
+                          {editable ? (
+                            <RowTools
+                              id={s.id}
+                              name={s.name}
+                              onDone={refresh}
+                              onDelete={() => api.deleteSprint(idea.id, s.id)}
+                              edit={{
+                                onSubmit: (v) => api.updateSprint(idea.id, s.id, { name: v.name, startsOn: v.startsOn, endsOn: v.endsOn, goal: v.goal }),
+                                fields: [
+                                  { name: "name", label: "Nama sprint", required: true, initial: s.name },
+                                  { name: "startsOn", label: "Mulai", kind: "date", required: true, initial: s.startsOn },
+                                  { name: "endsOn", label: "Selesai", kind: "date", required: true, initial: s.endsOn },
+                                  { name: "goal", label: "Tujuan sprint", kind: "textarea", required: true, initial: s.goal },
+                                ],
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ))}
                     </div>
@@ -112,6 +143,22 @@ export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDeta
                             </div>
                             {b.description ? <p className="whitespace-pre-wrap break-words">{b.description}</p> : null}
                             {sprintName ? <div className="text-xs text-muted-foreground">Sprint: {sprintName}</div> : null}
+                            {editable ? (
+                              <RowTools
+                                id={b.id}
+                                name={b.title}
+                                onDone={refresh}
+                                onDelete={() => api.deleteBacklog(idea.id, b.id)}
+                                edit={{
+                                  onSubmit: (v) => api.updateBacklog(idea.id, b.id, { title: v.title, description: v.description, sprintId: v.sprintId || null }),
+                                  fields: [
+                                    { name: "title", label: "Judul", required: true, initial: b.title },
+                                    { name: "description", label: "Deskripsi", kind: "textarea", initial: b.description ?? "" },
+                                    { name: "sprintId", label: "Sprint", kind: "select", options: sprintOptions, initial: b.sprintId ?? "" },
+                                  ],
+                                }}
+                              />
+                            ) : null}
                           </div>
                         );
                       })}
@@ -186,6 +233,24 @@ export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDeta
                           <div className="text-xs text-muted-foreground">
                             PIC: {memberName(t.picUserId, members)} · Tenggat: {t.dueOn ?? "-"}
                           </div>
+                          {editable ? (
+                            <RowTools
+                              id={t.id}
+                              name={t.title}
+                              onDone={refresh}
+                              onDelete={() => api.deleteTask(idea.id, t.id)}
+                              edit={{
+                                onSubmit: (v) =>
+                                  api.updateTask(idea.id, t.id, { title: v.title, picUserId: v.picUserId || null, dueOn: v.dueOn || null, backlogItemId: v.backlogItemId || null }),
+                                fields: [
+                                  { name: "title", label: "Judul tugas", required: true, initial: t.title },
+                                  { name: "picUserId", label: "PIC", kind: "select", options: memberOptions, initial: t.picUserId ?? "" },
+                                  { name: "dueOn", label: "Tenggat", kind: "date", required: true, initial: t.dueOn ?? "" },
+                                  { name: "backlogItemId", label: "Backlog", kind: "select", options: backlogOptions, initial: t.backlogItemId ?? "" },
+                                ],
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ))}
                     </div>
@@ -237,10 +302,23 @@ export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDeta
                         <div key={r.id} className="flex flex-col gap-1 border-b border-border pb-2 text-sm">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold whitespace-pre-wrap break-words">{r.description}</span>
-                            <span className="badge badge-masalah">{RISK_STATUS[r.status] ?? r.status}</span>
+                            <span className={`badge ${r.status === "tertutup" ? "badge-selesai" : "badge-masalah"}`}>{RISK_STATUS[r.status] ?? r.status}</span>
                           </div>
                           <div className="text-xs text-muted-foreground">Dampak: {RISK_IMPACT[r.impact] ?? r.impact}</div>
                           <p className="whitespace-pre-wrap break-words text-xs">Mitigasi: {r.mitigation}</p>
+                          {editable ? (
+                            <RowTools
+                              id={r.id}
+                              name={r.description}
+                              onDone={refresh}
+                              onDelete={() => api.deleteRisk(idea.id, r.id)}
+                              edit={{
+                                onSubmit: (v) =>
+                                  api.updateRisk(idea.id, r.id, { description: v.description, impact: v.impact as RiskImpact, mitigation: v.mitigation, status: v.status as RiskStatus }),
+                                fields: riskFields(r),
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ))}
                     </div>
@@ -261,30 +339,7 @@ export function BoardSection({ idea, actor, members, onSaved }: { idea: IdeaDeta
                           status: (vals.status as RiskStatus) || "terbuka",
                         })
                       }
-                      fields={[
-                        { name: "description", label: "Risiko", kind: "textarea", required: true },
-                        {
-                          name: "impact",
-                          label: "Dampak",
-                          kind: "select",
-                          options: [
-                            { value: "rendah", label: "Rendah" },
-                            { value: "sedang", label: "Sedang" },
-                            { value: "tinggi", label: "Tinggi" },
-                          ],
-                        },
-                        { name: "mitigation", label: "Mitigasi", kind: "textarea", required: true },
-                        {
-                          name: "status",
-                          label: "Status",
-                          kind: "select",
-                          options: [
-                            { value: "terbuka", label: "Terbuka" },
-                            { value: "baru", label: "Baru" },
-                            { value: "tertutup", label: "Tertutup" },
-                          ],
-                        },
-                      ]}
+                      fields={riskFields()}
                     />
                   ) : null}
                 </div>

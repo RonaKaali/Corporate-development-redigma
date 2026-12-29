@@ -1,24 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  addStep,
-  clarityMissing,
-  currentStepIndex,
-  daysBetween,
-  emptyHandover,
-  emptyWorkplan,
-  formatRupiah,
-  githubCommitsUrl,
-  handoverStatus,
-  moveStep,
-  needsFollowUp,
-  nextWeeklyMeeting,
-  normalizeWorkplan,
-  removeStep,
-  stepState,
-  toggleStep,
-  todayWib,
-  workflowProgress,
-} from "./workplan";
+import { addStep, clarityMissing, currentStepIndex, daysBetween, emptyHandover, emptyWorkplan, formatRupiah, githubCommitsUrl, handoverStatus, moveStep, needsFollowUp, nextWeeklyMeeting, normalizeWorkplan, removeStep, stepState, toggleStep, todayWib, workflowProgress, handoverMissing, decisionsForMeeting, changeHold } from "./workplan";
 import { progressValue } from "./tracker";
 import type { IdeaSummary, WorkplanStep } from "./types";
 
@@ -119,5 +100,39 @@ describe("kejelasan, follow-up, serah terima", () => {
   it("format rupiah", () => {
     expect(formatRupiah(1500000)).toBe("Rp 1.500.000");
     expect(formatRupiah(null)).toBe("—");
+  });
+});
+
+describe("temuan cek tombol 29 Des 2026", () => {
+  const TODAY = "2026-12-29";
+  const wpWith = (on: string) => ({ ...emptyWorkplan(), updates: [{ id: "u", on, note: "x", by: "y" }] });
+
+  it("update bertanggal ke depan tidak dihitung sebagai update baru", () => {
+    expect(needsFollowUp(wpWith("2027-03-01"), TODAY)).toBe(true);
+    expect(needsFollowUp(wpWith("2026-12-28"), TODAY)).toBe(false);
+  });
+
+  it("handoverMissing menyebut syarat serah terima yang belum ada", () => {
+    const h = emptyWorkplan().handover;
+    expect(handoverMissing(h)).toEqual(["handover.used_by_user", "handover.maintenance_to_data_it"]);
+    expect(handoverMissing({ ...h, usedByUser: true })).toEqual(["handover.maintenance_to_data_it"]);
+    expect(handoverMissing({ ...h, usedByUser: true, maintenanceToDataIt: true })).toEqual([]);
+  });
+
+  it("keputusan yang dicatat setelah rapat ikut rapat itu sampai sebelum Kamis berikutnya", () => {
+    const d = (id: string, on: string) => ({ id, on, decision: "lanjut" as const, note: "", by: "" });
+    const all = [d("sebelum", "2026-12-23"), d("kamis", "2026-12-24"), d("senin", "2026-12-28"), d("depan", "2026-12-31")];
+    expect(decisionsForMeeting(all, "2026-12-24").map((x) => x.id)).toEqual(["kamis", "senin"]);
+  });
+
+  it("changeHold mencatat keputusan ke riwayat, dari mana pun hold diubah", () => {
+    const held = changeHold(emptyWorkplan(), { hold: true, wasHold: false, reason: "Fokus UNISA", by: "Atasan", today: TODAY, id: "k1" });
+    expect(held).toMatchObject({ holdReason: "Fokus UNISA", holdDecidedBy: "Atasan", holdSince: TODAY });
+    expect(held.decisions).toEqual([{ id: "k1", on: TODAY, decision: "hold", note: "Fokus UNISA", by: "Atasan" }]);
+    const again = changeHold(held, { hold: true, wasHold: true, reason: "Alasan baru", by: "Atasan", today: "2026-12-30", id: "k2" });
+    expect(again.holdSince).toBe(TODAY);
+    const back = changeHold(again, { hold: false, wasHold: true, reason: "", by: "", today: "2026-12-31", id: "k3" });
+    expect(back).toMatchObject({ holdReason: "", holdDecidedBy: "", holdSince: null });
+    expect(back.decisions.map((x) => x.decision)).toEqual(["hold", "hold", "lanjut"]);
   });
 });

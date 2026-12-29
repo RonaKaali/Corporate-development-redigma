@@ -274,9 +274,9 @@ export function nextWeeklyMeeting(now: Date = new Date()): string {
   return new Date(wib.getTime() + add * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** Tanggal update progres terakhir, null bila belum pernah. */
-export function lastUpdateOn(workplan: ProjectWorkplan | null | undefined): string | null {
-  const dates = (workplan?.updates ?? []).map((u) => u.on).filter(Boolean).sort();
+/** Tanggal update progres terakhir, null bila belum pernah. Dengan `today`, tanggal ke depan diabaikan. */
+export function lastUpdateOn(workplan: ProjectWorkplan | null | undefined, today?: string): string | null {
+  const dates = (workplan?.updates ?? []).map((u) => u.on).filter((on) => on && (!today || on <= today)).sort();
   return dates.length ? dates[dates.length - 1] : null;
 }
 
@@ -288,6 +288,8 @@ export function relativeDays(date: string, today: string): string {
   if (d === -1) return "besok";
   return d > 0 ? `${d} hari lalu` : `${-d} hari lagi`;
 }
+
+export const FUTURE_UPDATE = "Tanggal update tidak boleh di masa depan. Update mencatat yang sudah terjadi.";
 
 /** Notulensi terbaru di atas. */
 export function sortedMeetings(meetings: readonly WorkplanMeeting[]): WorkplanMeeting[] {
@@ -305,7 +307,7 @@ export function needsFollowUp(
   today: string,
   maxDays = 7,
 ): boolean {
-  const last = lastUpdateOn(workplan);
+  const last = lastUpdateOn(workplan, today);
   if (!last) return true;
   return daysBetween(last, today) > maxDays;
 }
@@ -314,6 +316,14 @@ export function needsFollowUp(
 export function monitoringDays(handover: WorkplanHandover, today: string): number | null {
   if (!handover.demoToUserOn) return null;
   return Math.max(0, daysBetween(handover.demoToUserOn, today));
+}
+
+/** Syarat serah terima yang belum terpenuhi; proyek baru boleh Selesai bila kosong. */
+export function handoverMissing(handover: WorkplanHandover): string[] {
+  return [
+    ...(handover.usedByUser ? [] : ["handover.used_by_user"]),
+    ...(handover.maintenanceToDataIt ? [] : ["handover.maintenance_to_data_it"]),
+  ];
 }
 
 export type HandoverStatus = "belum_demo" | "dipantau" | "siap_tutup" | "lewat_pantau";
@@ -354,11 +364,30 @@ export function newEntryId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-/** Tanggal rapat untuk keputusan yang dicatat sekarang: Kamis hari ini (sepanjang hari) atau Kamis berikutnya. */
-export function meetingDateFor(now: Date = new Date()): string {
-  const today = todayWib(now);
-  const day = new Date(`${today}T00:00:00Z`).getUTCDay();
-  return new Date(Date.parse(`${today}T00:00:00Z`) + ((4 - day + 7) % 7) * DAY_MS).toISOString().slice(0, 10);
+/**
+ * Keputusan milik satu rapat weekly: yang dicatat pada hari rapat sampai sehari sebelum
+ * rapat minggu berikutnya, supaya keputusan yang baru sempat ditulis hari Jumat/Senin tetap ikut.
+ */
+export function decisionsForMeeting(decisions: readonly WorkplanDecision[], meetingOn: string): WorkplanDecision[] {
+  return decisions.filter((d) => {
+    const days = daysBetween(meetingOn, d.on);
+    return days >= 0 && days < 7;
+  });
+}
+
+/** Ubah hold / lanjut sekaligus mencatatnya di riwayat keputusan. */
+export function changeHold(
+  wp: ProjectWorkplan,
+  change: { hold: boolean; wasHold: boolean; reason: string; by: string; today: string; id: string },
+): ProjectWorkplan {
+  const { hold, wasHold, reason, by, today, id } = change;
+  return {
+    ...wp,
+    holdReason: hold ? reason : "",
+    holdDecidedBy: hold ? by : "",
+    holdSince: hold ? (wasHold && wp.holdSince ? wp.holdSince : today) : null,
+    decisions: [...wp.decisions, { id, on: today, decision: hold ? "hold" : "lanjut", note: reason, by: by || "—" }],
+  };
 }
 
 /** Kamis terakhir pada atau sebelum `today` (dipakai sebagai tanggal notulen). */

@@ -4,15 +4,16 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Field, FormError } from "@/components/bdpm/common";
 import { ReadList } from "@/components/bdpm/quick-form";
-import { getBdpmApi } from "@/lib/bdpm/source";
-import { isOk } from "@/lib/bdpm/api";
-import { errorMessage } from "@/lib/bdpm/messages";
+import { useIdeaSave } from "@/components/bdpm/use-idea-save";
+import { changedFields } from "@/lib/bdpm/safe-save";
 import { formatTanggalId } from "@/lib/bdpm/tracker";
 import { DECISION_KIND_LABELS, isStale } from "@/lib/bdpm/ops";
 import {
   CLARITY_QUESTIONS,
+  FUTURE_UPDATE,
   HANDOVER_LABELS,
   addStep,
+  changeHold,
   clarityMissing,
   formatRupiah,
   githubCommitsUrl,
@@ -30,14 +31,13 @@ import {
   workflowProgress,
   newEntryId,
 } from "@/lib/bdpm/workplan";
-import type { IdeaDetail, ProjectWorkplan, Stage, UpdateIdeaInput, WorkplanPerson } from "@/lib/bdpm/types";
+import type { IdeaDetail, ProjectWorkplan, Stage, WorkplanPerson, WorkplanStep } from "@/lib/bdpm/types";
 
 /**
  * Rencana kerja proyek sesuai meeting Corporate Development 17 Des 2026:
  * kejelasan ide → satu objektif & tim → alur kerja berurutan → update progres
  * → keputusan hold → serah terima ke user / Data IT.
- * Disimpan lewat updateIdea({ workplan }). Di mode asli server bisa menolak
- * field ini sampai migrasinya ada — pesan error ditampilkan apa adanya.
+ * Disimpan lewat useIdeaSave: perubahan ditempel ke data terbaru supaya tulisan orang lain tidak hilang.
  */
 
 const HANDOVER_STAGES: readonly Stage[] = ["pemantauan", "penutupan", "selesai"];
@@ -51,31 +51,11 @@ function mergeDivisions(existing: string[], added: string[]): string[] {
   return out;
 }
 
-function useWorkplanSave(idea: IdeaDetail, onSaved: () => void) {
-  const api = getBdpmApi();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save(workplan: ProjectWorkplan, extra: Omit<UpdateIdeaInput, "workplan"> = {}): Promise<boolean> {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.updateIdea(idea.id, { ...extra, workplan });
-      if (isOk(res)) {
-        onSaved();
-        return true;
-      }
-      setError(`Belum tersimpan: ${errorMessage(res)} Rencana kerja mungkin belum didukung database asli.`);
-      return false;
-    } catch {
-      setError("Belum tersimpan: terjadi kesalahan tak terduga.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return { busy, error, save };
+interface SectionProps {
+  idea: IdeaDetail;
+  wp: ProjectWorkplan;
+  canEdit: boolean;
+  onSaved: () => void;
 }
 
 function Card({ id, title, badge, children }: { id: string; title: string; badge?: ReactNode; children: ReactNode }) {
@@ -103,16 +83,34 @@ function EditButtons({ busy, onCancel }: { busy: boolean; onCancel: () => void }
 // 1. Kejelasan ide (wawancara kelayakan)
 // ---------------------------------------------------------------------------
 
-function ClaritySection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkplan; onSaved: () => void }) {
-  const { busy, error, save } = useWorkplanSave(idea, onSaved);
+const clarityForm = (wp: ProjectWorkplan) => ({ ideaSource: wp.ideaSource, ideaReceivedBy: wp.ideaReceivedBy, ...wp.clarity });
+
+function ClaritySection({ idea, wp, canEdit, onSaved }: SectionProps) {
+  const { busy, error, save, clearError } = useIdeaSave(idea.id, onSaved);
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ ideaSource: wp.ideaSource, ideaReceivedBy: wp.ideaReceivedBy, ...wp.clarity });
+  const [opened, setOpened] = useState(() => clarityForm(wp));
+  const [form, setForm] = useState(opened);
   const missing = clarityMissing(wp.clarity);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const { ideaSource, ideaReceivedBy, ...clarity } = form;
-    if (await save({ ...wp, ideaSource: ideaSource.trim(), ideaReceivedBy: ideaReceivedBy.trim(), clarity })) setEditing(false);
+    const edited = { ...form, ideaSource: form.ideaSource.trim(), ideaReceivedBy: form.ideaReceivedBy.trim() };
+    const ok = await save((fresh) => {
+      const now = clarityForm(fresh);
+      const changed = changedFields(opened, edited, now);
+      if (!changed) return null;
+      const { ideaSource, ideaReceivedBy, ...clarity } = { ...now, ...changed };
+      return { workplan: { ...fresh, ideaSource, ideaReceivedBy, clarity } };
+    });
+    if (ok) setEditing(false);
+  }
+
+  function open() {
+    const now = clarityForm(wp);
+    setOpened(now);
+    setForm(now);
+    clearError();
+    setEditing(true);
   }
 
   return (
@@ -139,9 +137,11 @@ function ClaritySection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWo
               ...CLARITY_QUESTIONS.map((q): [string, string | null] => [q.label, wp.clarity[q.key] || null]),
             ]}
           />
-          <div>
-            <button type="button" className="chip" onClick={() => setEditing(true)}>Isi / ubah kejelasan</button>
-          </div>
+          {canEdit ? (
+            <div>
+              <button type="button" className="chip" onClick={open}>Isi / ubah kejelasan</button>
+            </div>
+          ) : null}
         </>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">
@@ -173,14 +173,28 @@ function ClaritySection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWo
 // 2. Satu objektif, anggaran, orang per divisi, repo
 // ---------------------------------------------------------------------------
 
-function ObjectiveTeamSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkplan; onSaved: () => void }) {
-  const { busy, error, save } = useWorkplanSave(idea, onSaved);
+const teamForm = (wp: ProjectWorkplan) => ({ objectiveStatement: wp.objectiveStatement, budgetRp: wp.budgetRp, repoUrl: wp.repoUrl, people: wp.people });
+
+function ObjectiveTeamSection({ idea, wp, canEdit, canPropose, onSaved }: SectionProps & { canPropose: boolean }) {
+  const { busy, error, save, clearError } = useIdeaSave(idea.id, onSaved);
   const [editing, setEditing] = useState(false);
   const [objective, setObjective] = useState(wp.objectiveStatement);
   const [budget, setBudget] = useState(wp.budgetRp == null ? "" : String(wp.budgetRp));
   const [repoUrl, setRepoUrl] = useState(wp.repoUrl);
   const [people, setPeople] = useState<WorkplanPerson[]>(wp.people.length ? wp.people : [{ division: "", name: "" }]);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [opened, setOpened] = useState(() => teamForm(wp));
+
+  function open() {
+    setOpened(teamForm(wp));
+    setObjective(wp.objectiveStatement);
+    setBudget(wp.budgetRp == null ? "" : String(wp.budgetRp));
+    setRepoUrl(wp.repoUrl);
+    setPeople(wp.people.length ? wp.people : [{ division: "", name: "" }]);
+    setLocalError(null);
+    clearError();
+    setEditing(true);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -198,10 +212,15 @@ function ObjectiveTeamSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: Pro
       .map((p) => ({ division: p.division.trim(), name: p.name.trim() }))
       .filter((p) => p.division || p.name);
     const peopleDivisions = cleanPeople.map((p) => p.division).filter(Boolean);
-    const ok = await save(
-      { ...wp, objectiveStatement: objective.trim(), budgetRp: budgetNum, repoUrl: repoUrl.trim(), people: cleanPeople },
-      peopleDivisions.length ? { involvedDivisions: mergeDivisions(idea.involvedDivisions ?? [], peopleDivisions) } : {},
-    );
+    const edited = { objectiveStatement: objective.trim(), budgetRp: budgetNum, repoUrl: repoUrl.trim(), people: cleanPeople };
+    const ok = await save((fresh, freshIdea) => {
+      const changed = changedFields(opened, edited, teamForm(fresh));
+      if (!changed) return null;
+      return {
+        workplan: { ...fresh, ...changed },
+        ...(peopleDivisions.length ? { involvedDivisions: mergeDivisions(freshIdea.involvedDivisions ?? [], peopleDivisions) } : {}),
+      };
+    });
     if (ok) setEditing(false);
   }
 
@@ -253,10 +272,12 @@ function ObjectiveTeamSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: Pro
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="chip" onClick={() => setEditing(true)}>Ubah objektif & tim</button>
-            <Link className="chip" href={`/bdpm/ide/baru?dari=${encodeURIComponent(idea.id)}`}>
-              + Permintaan fitur baru → jadikan ide baru
-            </Link>
+            {canEdit ? <button type="button" className="chip" onClick={open}>Ubah objektif & tim</button> : null}
+            {canPropose ? (
+              <Link className="chip" href={`/bdpm/ide/baru?dari=${encodeURIComponent(idea.id)}`}>
+                + Permintaan fitur baru → jadikan ide baru
+              </Link>
+            ) : null}
           </div>
         </>
       ) : (
@@ -300,21 +321,28 @@ function ObjectiveTeamSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: Pro
 // 3. Alur kerja berurutan
 // ---------------------------------------------------------------------------
 
-function WorkflowSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkplan; onSaved: () => void }) {
-  const { busy, error, save } = useWorkplanSave(idea, onSaved);
+function WorkflowSection({ idea, wp, canEdit, onSaved }: SectionProps) {
+  const { busy, error, save } = useIdeaSave(idea.id, onSaved);
   const [newTitle, setNewTitle] = useState("");
   const steps = wp.steps;
   const pct = workflowProgress(steps);
   const undoIndex = lastDoneIndex(steps);
 
-  const apply = (next: ProjectWorkplan["steps"] | null) => {
-    if (next) void save({ ...wp, steps: next });
+  /** Langkah dicari lagi di data terbaru, jadi yang berubah tetap langkah yang diklik. */
+  const apply = (step: WorkplanStep, change: (steps: WorkplanStep[], index: number) => WorkplanStep[] | null) => {
+    void save((fresh) => {
+      const index = fresh.steps.findIndex((s) => s.id === step.id);
+      if (index < 0 || fresh.steps[index].done !== step.done) return null;
+      const next = change(fresh.steps, index);
+      return next ? { workplan: { ...fresh, steps: next } } : null;
+    });
   };
 
   async function add(e: FormEvent) {
     e.preventDefault();
-    const next = addStep(steps, newTitle, newEntryId("langkah"));
-    if (next && (await save({ ...wp, steps: next }))) setNewTitle("");
+    if (!newTitle.trim()) return;
+    const id = newEntryId("langkah");
+    if (await save((fresh) => ({ workplan: { ...fresh, steps: addStep(fresh.steps, newTitle, id) ?? fresh.steps } }))) setNewTitle("");
   }
 
   return (
@@ -342,34 +370,34 @@ function WorkflowSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
                   {step.title}
                   {step.doneOn ? <span className="ml-1 text-xs text-muted-foreground">({formatTanggalId(step.doneOn)})</span> : null}
                 </span>
-                <span className="chip-row">
+                {canEdit ? <span className="chip-row">
                   {state === "sekarang" ? (
-                    <button type="button" className="chip" disabled={busy} onClick={() => apply(toggleStep(steps, i, todayWib()))}>Tandai selesai</button>
+                    <button type="button" className="chip" disabled={busy} onClick={() => apply(step, (all, at) => toggleStep(all, at, todayWib()))}>Tandai selesai</button>
                   ) : null}
                   {state === "selesai" && i === undoIndex ? (
-                    <button type="button" className="chip" disabled={busy} onClick={() => apply(toggleStep(steps, i, todayWib()))}>Batal selesai</button>
+                    <button type="button" className="chip" disabled={busy} onClick={() => apply(step, (all, at) => toggleStep(all, at, todayWib()))}>Batal selesai</button>
                   ) : null}
                   {!step.done ? (
                     <>
                       <button type="button" className="chip" disabled={busy || !!steps[i - 1]?.done || i === 0} aria-label={`Naikkan ${step.title}`}
-                        onClick={() => apply(moveStep(steps, i, -1))}>↑</button>
+                        onClick={() => apply(step, (all, at) => moveStep(all, at, -1))}>↑</button>
                       <button type="button" className="chip" disabled={busy || i === steps.length - 1} aria-label={`Turunkan ${step.title}`}
-                        onClick={() => apply(moveStep(steps, i, 1))}>↓</button>
+                        onClick={() => apply(step, (all, at) => moveStep(all, at, 1))}>↓</button>
                       <button type="button" className="chip" disabled={busy} aria-label={`Hapus ${step.title}`}
-                        onClick={() => apply(removeStep(steps, i))}>✕</button>
+                        onClick={() => apply(step, removeStep)}>✕</button>
                     </>
                   ) : null}
-                </span>
+                </span> : null}
               </li>
             );
           })}
         </ol>
       )}
-      <form onSubmit={add} className="flex min-w-0 flex-wrap gap-2">
+      {canEdit ? <form onSubmit={add} className="flex min-w-0 flex-wrap gap-2">
         <input aria-label="Langkah baru" className="field-input min-w-0 flex-1" value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)} placeholder="Tambah langkah, cth. Observasi kompetitor" />
         <button type="submit" className="btn-yellow" disabled={busy || !newTitle.trim()}>Tambah</button>
-      </form>
+      </form> : null}
     </Card>
   );
 }
@@ -378,13 +406,14 @@ function WorkflowSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
 // 4. Update progres (pengganti daily) + follow-up mingguan
 // ---------------------------------------------------------------------------
 
-function UpdatesSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkplan; onSaved: () => void }) {
-  const { busy, error, save } = useWorkplanSave(idea, onSaved);
+function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
+  const { busy, error, save } = useIdeaSave(idea.id, onSaved);
   const today = todayWib();
   const [on, setOn] = useState(today);
   const [note, setNote] = useState("");
   const [by, setBy] = useState(idea.picName ?? "");
   const [showAll, setShowAll] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
   const updates = sortedUpdates(wp.updates);
   const stale = isStale(idea, today);
   const last = lastUpdateOn(wp);
@@ -392,8 +421,13 @@ function UpdatesSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWo
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!note.trim() || !on) return;
+    setDateError(null);
+    if (on > today) {
+      setDateError(FUTURE_UPDATE);
+      return;
+    }
     const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—" };
-    if (await save({ ...wp, updates: [...wp.updates, entry] })) setNote("");
+    if (await save((fresh) => ({ workplan: { ...fresh, updates: [...fresh.updates, entry] } }))) setNote("");
   }
 
   return (
@@ -406,13 +440,13 @@ function UpdatesSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWo
         Catat kemajuan kapan saja (tidak harus harian). Proyek aktif tanpa update lebih dari 7 hari ditandai perlu follow-up
         di weekly Kamis.
       </p>
-      <FormError message={error} />
-      <form onSubmit={submit} className="grid min-w-0 gap-2 md:grid-cols-[150px_1fr_140px_auto]">
-        <input aria-label="Tanggal update" type="date" className="field-input" value={on} onChange={(e) => setOn(e.target.value)} />
+      <FormError message={dateError ?? error} />
+      {canEdit ? <form onSubmit={submit} noValidate className="grid min-w-0 gap-2 md:grid-cols-[150px_1fr_140px_auto]">
+        <input aria-label="Tanggal update" type="date" max={today} className="field-input" value={on} onChange={(e) => setOn(e.target.value)} />
         <input aria-label="Isi update" className="field-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Apa yang selesai / berubah hari ini?" />
         <input aria-label="Oleh" className="field-input" value={by} onChange={(e) => setBy(e.target.value)} placeholder="Oleh" />
         <button type="submit" className="btn-yellow" disabled={busy || !note.trim() || !on}>Catat</button>
-      </form>
+      </form> : null}
       {updates.length === 0 ? (
         <p className="text-sm text-muted-foreground">Belum ada update progres.</p>
       ) : (
@@ -440,13 +474,27 @@ function UpdatesSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWo
 // 5. Keputusan hold (pesan atasan harus sampai ke tim)
 // ---------------------------------------------------------------------------
 
-function HoldSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkplan; onSaved: () => void }) {
-  const { busy, error, save } = useWorkplanSave(idea, onSaved);
+const holdForm = (idea: IdeaDetail, wp: ProjectWorkplan) => ({ onHold: idea.onHold ?? false, reason: wp.holdReason, by: wp.holdDecidedBy });
+
+function HoldSection({ idea, wp, canEdit, onSaved }: SectionProps) {
+  const { busy, error, save, clearError } = useIdeaSave(idea.id, onSaved);
   const [editing, setEditing] = useState(false);
   const [onHold, setOnHold] = useState(idea.onHold ?? false);
   const [reason, setReason] = useState(wp.holdReason);
   const [decidedBy, setDecidedBy] = useState(wp.holdDecidedBy);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [opened, setOpened] = useState(() => holdForm(idea, wp));
+
+  function open() {
+    const now = holdForm(idea, wp);
+    setOpened(now);
+    setOnHold(now.onHold);
+    setReason(now.reason);
+    setDecidedBy(now.by);
+    setLocalError(null);
+    clearError();
+    setEditing(true);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -455,10 +503,18 @@ function HoldSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkp
       setLocalError("Tulis alasan hold supaya keputusan sampai ke tim.");
       return;
     }
-    const next: ProjectWorkplan = onHold
-      ? { ...wp, holdReason: reason.trim(), holdDecidedBy: decidedBy.trim(), holdSince: idea.onHold && wp.holdSince ? wp.holdSince : todayWib() }
-      : { ...wp, holdReason: "", holdDecidedBy: "", holdSince: null };
-    if (await save(next, { onHold })) setEditing(false);
+    const edited = onHold ? { onHold, reason: reason.trim(), by: decidedBy.trim() } : { onHold, reason: "", by: "" };
+    const id = newEntryId("keputusan");
+    const ok = await save((fresh, freshIdea) => {
+      const changed = changedFields(opened, edited, holdForm(freshIdea, fresh));
+      if (!changed) return null;
+      if (Object.keys(changed).length === 0) return {};
+      return {
+        workplan: changeHold(fresh, { hold: onHold, wasHold: freshIdea.onHold ?? false, reason: edited.reason, by: edited.by, today: todayWib(), id }),
+        onHold,
+      };
+    });
+    if (ok) setEditing(false);
   }
 
   return (
@@ -482,7 +538,7 @@ function HoldSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkp
           )}
           {wp.decisions.length > 0 ? (
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-muted-foreground">Riwayat keputusan weekly</p>
+              <p className="text-xs font-semibold text-muted-foreground">Riwayat keputusan</p>
               <ul className="mt-1 flex flex-col gap-1 text-sm">
                 {[...wp.decisions].sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id)).slice(0, 5).map((d) => (
                   <li key={d.id} className="break-words">
@@ -494,9 +550,11 @@ function HoldSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkp
               </ul>
             </div>
           ) : null}
-          <div>
-            <button type="button" className="chip" onClick={() => setEditing(true)}>Ubah keputusan</button>
-          </div>
+          {canEdit ? (
+            <div>
+              <button type="button" className="chip" onClick={open}>Ubah keputusan</button>
+            </div>
+          ) : null}
         </>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">
@@ -526,9 +584,10 @@ function HoldSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkp
 // 6. Serah terima: demo ke user → pantau 1–2 minggu → dipakai user → Data IT
 // ---------------------------------------------------------------------------
 
-function HandoverSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectWorkplan; onSaved: () => void }) {
-  const { busy, error, save } = useWorkplanSave(idea, onSaved);
+function HandoverSection({ idea, wp, canEdit, onSaved }: SectionProps) {
+  const { busy, error, save, clearError } = useIdeaSave(idea.id, onSaved);
   const [editing, setEditing] = useState(false);
+  const [opened, setOpened] = useState(wp.handover);
   const [form, setForm] = useState(wp.handover);
   const today = todayWib();
   const status = handoverStatus(wp.handover, today);
@@ -536,7 +595,12 @@ function HandoverSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (await save({ ...wp, handover: { ...form, demoToUserOn: form.demoToUserOn || null, notes: form.notes.trim() } })) setEditing(false);
+    const edited = { ...form, demoToUserOn: form.demoToUserOn || null, notes: form.notes.trim() };
+    const ok = await save((fresh) => {
+      const changed = changedFields(opened, edited, fresh.handover);
+      return changed ? { workplan: { ...fresh, handover: { ...fresh.handover, ...changed } } } : null;
+    });
+    if (ok) setEditing(false);
   }
 
   return (
@@ -559,9 +623,11 @@ function HandoverSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
               ["Catatan", wp.handover.notes || null],
             ]}
           />
-          <div>
-            <button type="button" className="chip" onClick={() => { setForm(wp.handover); setEditing(true); }}>Ubah serah terima</button>
-          </div>
+          {canEdit ? (
+            <div>
+              <button type="button" className="chip" onClick={() => { setOpened(wp.handover); setForm(wp.handover); clearError(); setEditing(true); }}>Ubah serah terima</button>
+            </div>
+          ) : null}
         </>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">
@@ -590,27 +656,34 @@ function HandoverSection({ idea, wp, onSaved }: { idea: IdeaDetail; wp: ProjectW
 
 export function WorkplanPanel({
   idea,
+  canEdit,
+  canPropose,
   onSaved,
   part = "semua",
 }: {
   idea: IdeaDetail;
+  /** Boleh mengubah proyek ini (aturan server: atasan, atau BD/PM yang ditugaskan, dan proyek masih aktif). */
+  canEdit: boolean;
+  /** Boleh mengajukan ide baru (peran BD). */
+  canPropose: boolean;
   onSaved: () => void;
   /** "ringkasan" = kejelasan, objektif & tim, keputusan; "kerja" = alur kerja, update, serah terima */
   part?: "semua" | "ringkasan" | "kerja";
 }) {
   const wp = normalizeWorkplan(idea.workplan);
-  // key = updatedAt supaya form ikut data terbaru setelah simpan
-  const k = idea.updatedAt;
+  const props = { idea, wp, canEdit, onSaved };
   const ringkasan = part !== "kerja";
   const kerja = part !== "ringkasan";
+  // Setelah demo ke user, kartu serah terima tetap tampil walau proyek dikembalikan ke Pelaksanaan.
+  const showHandover = HANDOVER_STAGES.includes(idea.currentStage) || wp.handover.demoToUserOn !== null;
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      {ringkasan ? <ClaritySection key={`c-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
-      {ringkasan ? <ObjectiveTeamSection key={`o-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
-      {ringkasan ? <HoldSection key={`h-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
-      {kerja ? <WorkflowSection key={`w-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
-      {kerja ? <UpdatesSection key={`u-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
-      {kerja && HANDOVER_STAGES.includes(idea.currentStage) ? <HandoverSection key={`s-${k}`} idea={idea} wp={wp} onSaved={onSaved} /> : null}
+      {ringkasan ? <ClaritySection {...props} /> : null}
+      {ringkasan ? <ObjectiveTeamSection {...props} canPropose={canPropose} /> : null}
+      {ringkasan ? <HoldSection {...props} /> : null}
+      {kerja ? <WorkflowSection {...props} /> : null}
+      {kerja ? <UpdatesSection {...props} /> : null}
+      {kerja && showHandover ? <HandoverSection {...props} /> : null}
     </div>
   );
 }

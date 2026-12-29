@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BdpmPage, LoadView, useLoad } from "@/components/bdpm/common";
+import { BdpmPage, LoadView, dashboardWithActor, useLoad, type DashboardWithActor } from "@/components/bdpm/common";
+import { canEditProject } from "@/lib/bdpm/project-access";
+import { saveIdeaSafely } from "@/lib/bdpm/safe-save";
 import { CalendarIcon, DueChip, PicChips, ProgressBar } from "@/components/bdpm/ui-bits";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { isOk } from "@/lib/bdpm/api";
@@ -15,7 +17,9 @@ import {
   clarityMissing,
   currentStepIndex,
   handoverStatus,
-  meetingDateFor,
+  lastMeetingOnOrBefore,
+  changeHold,
+  decisionsForMeeting,
   nextWeeklyMeeting,
   normalizeWorkplan,
   sortedUpdates,
@@ -31,7 +35,7 @@ const DECISION_STYLE: Record<WeeklyDecisionKind, string> = {
 };
 
 /** Catat keputusan rapat untuk satu proyek: lanjut / hold / usul stop + catatan. */
-function DecisionBox({ idea, meeting, onSaved }: { idea: IdeaSummary; meeting: string; onSaved: () => void }) {
+function DecisionBox({ idea, onSaved }: { idea: IdeaSummary; onSaved: () => void }) {
   const api = getBdpmApi();
   const wp = normalizeWorkplan(idea.workplan);
   const latest = [...wp.decisions].sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id))[0];
@@ -49,20 +53,19 @@ function DecisionBox({ idea, meeting, onSaved }: { idea: IdeaSummary; meeting: s
     }
     setBusy(true);
     setError(null);
-    const entry = { id: newEntryId("keputusan"), on: meeting, decision: kind, note: note.trim(), by: by.trim() || "Rapat weekly" };
-    const next = {
-      ...wp,
-      decisions: [...wp.decisions, entry],
-      ...(kind === "hold"
-        ? { holdReason: note.trim(), holdDecidedBy: entry.by, holdSince: idea.onHold && wp.holdSince ? wp.holdSince : todayWib() }
-        : kind === "lanjut"
-          ? { holdReason: "", holdDecidedBy: "", holdSince: null }
-          : {}),
-    };
+    const id = newEntryId("keputusan");
+    const decidedBy = by.trim() || "Rapat weekly";
     try {
-      const res = await api.updateIdea(idea.id, {
-        workplan: next,
-        ...(kind === "hold" ? { onHold: true } : kind === "lanjut" ? { onHold: false } : {}),
+      const res = await saveIdeaSafely(api, idea.id, (fresh) => {
+        const now = normalizeWorkplan(fresh.workplan);
+        if (kind === "stop") {
+          return { workplan: { ...now, decisions: [...now.decisions, { id, on: todayWib(), decision: kind, note: note.trim(), by: decidedBy }] } };
+        }
+        const hold = kind === "hold";
+        return {
+          workplan: changeHold(now, { hold, wasHold: fresh.onHold ?? false, reason: note.trim(), by: decidedBy, today: todayWib(), id }),
+          onHold: hold,
+        };
       });
       if (isOk(res)) {
         setKind(null);
@@ -117,7 +120,7 @@ function DecisionBox({ idea, meeting, onSaved }: { idea: IdeaSummary; meeting: s
   );
 }
 
-function WeeklyProjectCard({ idea, data, meeting, onSaved }: { idea: IdeaSummary; data: DashboardResponse; meeting: string; onSaved: () => void }) {
+function WeeklyProjectCard({ idea, data, canEdit, onSaved }: { idea: IdeaSummary; data: DashboardResponse; canEdit: boolean; onSaved: () => void }) {
   const weekly = data.weekly?.find((w) => w.ideaId === idea.id)?.report;
   const progress = progressValue(idea);
   const wp = normalizeWorkplan(idea.workplan);
@@ -192,7 +195,7 @@ function WeeklyProjectCard({ idea, data, meeting, onSaved }: { idea: IdeaSummary
         ) : null}
       </dl>
 
-      <DecisionBox idea={idea} meeting={meeting} onSaved={onSaved} />
+      {canEdit ? <DecisionBox idea={idea} onSaved={onSaved} /> : null}
     </article>
   );
 }
@@ -200,15 +203,15 @@ function WeeklyProjectCard({ idea, data, meeting, onSaved }: { idea: IdeaSummary
 /** Agenda weekly follow-up Corporate Development: Kamis 12.00–13.00 WIB. */
 export function WeeklyScreen() {
   const api = getBdpmApi();
-  const { state, reload } = useLoad(() => api.dashboard(), "weekly");
+  const { state, reload } = useLoad(() => dashboardWithActor(api), "weekly");
   const meeting = nextWeeklyMeeting();
-  /** tanggal keputusan: Kamis hari ini (sepanjang hari) atau Kamis berikutnya */
-  const decisionDate = meetingDateFor();
+  /** Rapat yang keputusannya sedang dicatat: Kamis hari ini atau Kamis terakhir. */
+  const lastMeeting = lastMeetingOnOrBefore(todayWib());
 
   return (
     <BdpmPage title="Weekly follow-up" subtitle="Rapat mingguan tiap Kamis 12.00–13.00 WIB: progress, blocker, lalu keputusan lanjut / hold / stop.">
       <LoadView state={state} reload={reload}>
-        {(data: DashboardResponse) => {
+        {(data: DashboardWithActor) => {
           const running = data.ideas.filter((i) => i.status === "aktif" && !i.onHold);
           const active = running.filter((i) => stepIndexOf(i.currentStage) >= 2)
             .sort((a, b) => stepIndexOf(b.currentStage) - stepIndexOf(a.currentStage));
@@ -218,7 +221,7 @@ export function WeeklyScreen() {
           const titleOf = (id: string) => data.ideas.find((i) => i.id === id)?.title ?? id;
           const today = todayWib();
           const stale = active.filter((i) => isStale(i, today));
-          const decidedToday = data.ideas.filter((i) => normalizeWorkplan(i.workplan).decisions.some((d) => d.on === decisionDate)).length;
+          const decidedToday = data.ideas.filter((i) => (i.status === "aktif" && decisionsForMeeting(normalizeWorkplan(i.workplan).decisions, lastMeeting).length > 0)).length;
           const refresh = reload;
 
           return (
@@ -236,7 +239,7 @@ export function WeeklyScreen() {
                     ["Proyek dibahas", active.length + incoming.length],
                     ["Hold", held.length],
                     ["Perlu update dulu", stale.length],
-                    ["Sudah diputuskan", `${decidedToday}/${running.length + held.length}`],
+                    [`Diputuskan sejak ${formatTanggalId(lastMeeting)}`, `${decidedToday}/${running.length + held.length}`],
                   ].map(([label, value]) => (
                     <div key={label} className="stat">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-white/70">{label}</span>
@@ -258,14 +261,14 @@ export function WeeklyScreen() {
                 </section>
               ) : null}
 
-              <NotulenCard data={data} />
+              <NotulenCard data={data} actor={data.actor} />
 
               <section className="flex min-w-0 flex-col gap-3" aria-labelledby="weekly-aktif">
                 <h2 id="weekly-aktif" className="text-lg font-bold">Proyek berjalan</h2>
                 {active.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada proyek berjalan.</p>
                 ) : (
-                  active.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={decisionDate} onSaved={refresh} />)
+                  active.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} canEdit={canEditProject(idea, data.actor)} onSaved={refresh} />)
                 )}
               </section>
 
@@ -277,7 +280,7 @@ export function WeeklyScreen() {
                 {incoming.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada ide yang menunggu.</p>
                 ) : (
-                  incoming.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={decisionDate} onSaved={refresh} />)
+                  incoming.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} canEdit={canEditProject(idea, data.actor)} onSaved={refresh} />)
                 )}
               </section>
 
@@ -286,7 +289,7 @@ export function WeeklyScreen() {
                 {held.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada proyek yang sedang hold.</p>
                 ) : (
-                  held.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} meeting={decisionDate} onSaved={refresh} />)
+                  held.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} canEdit={canEditProject(idea, data.actor)} onSaved={refresh} />)
                 )}
               </section>
 

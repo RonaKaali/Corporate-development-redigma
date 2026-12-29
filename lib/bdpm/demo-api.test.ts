@@ -167,3 +167,30 @@ describe("demo API: rencana kerja (workplan)", () => {
     expect(JSON.parse(st.getItem("bdpm-demo-v1")!).version).toBe(2);
   });
 });
+
+describe("mode demo mengikuti aturan server (temuan 29 Des 2026)", () => {
+  const box = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+
+  it("proyek tidak bisa ditutup sebelum dipakai user dan diserahkan ke Data IT", async () => {
+    const api = createDemoApi(box());
+    const go = { decision: "go" as const, toStage: "penutupan" as const, expectedFromStage: "pemantauan" as const };
+    expect((await api.transition("demo-unisa", go)).status).toBe("ok");
+    const close = { decision: "close" as const, toStage: "selesai" as const, expectedFromStage: "penutupan" as const };
+    expect(await api.transition("demo-unisa", close)).toMatchObject({ status: "criteria_unmet", missing: ["handover.used_by_user", "handover.maintenance_to_data_it"] });
+  });
+
+  it("isian dokumen program bisa dikosongkan", async () => {
+    const api = createDemoApi(box());
+    await api.saveProgramDoc("demo-threads", { problem: "lama", costEstimateRp: 5 });
+    expect(await api.saveProgramDoc("demo-threads", { problem: "", costEstimateRp: null })).toMatchObject({ programDoc: { problem: "", costEstimateRp: null } });
+  });
+
+  it("risiko bisa ditutup dan catatan bisa dihapus", async () => {
+    const api = createDemoApi(box());
+    const added = await api.addRisk("demo-threads", { description: "r", impact: "rendah", mitigation: "", status: "terbuka" });
+    if (added.status !== "ok") throw new Error("gagal");
+    expect(await api.updateRisk("demo-threads", added.risk.id, { status: "tertutup" })).toMatchObject({ risk: { description: "r", status: "tertutup" } });
+    expect(await api.deleteRisk("demo-threads", added.risk.id)).toEqual({ status: "ok" });
+    expect(await api.board("demo-threads")).toMatchObject({ risks: [] });
+  });
+});

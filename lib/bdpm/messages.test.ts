@@ -95,3 +95,13 @@ describe("mondayOf", () => {
     expect(mondayOf("2026-03-01")).toBe("2026-02-23");
   });
 });
+
+describe("pesan yang jelas (temuan 29 Des 2026)", () => {
+  it("bentrok dengan penjelasan memakai penjelasannya", () => {
+    expect(errorMessage({ status: "conflict", detail: "Penutupan belum diisi." })).toBe("Penutupan belum diisi.");
+  });
+  it("syarat serah terima disebut dengan bahasa biasa", () => {
+    expect(errorMessage({ status: "criteria_unmet", missing: ["handover.used_by_user", "handover.maintenance_to_data_it"] }))
+      .toBe("Syarat belum lengkap: Sudah dipakai user penerima, Maintenance diserahkan ke Data IT");
+  });
+});

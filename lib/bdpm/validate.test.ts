@@ -1,21 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  BdpmInputError,
-  parseCreateIdea,
-  parseUpdateIdea,
-  parseTransition,
-  parseSprint,
-  parseSprintPatch,
-  parseTask,
-  parseWeeklyReport,
-  parseWeeklyReportPatch,
-  parseCostEntry,
-  parseRagOverride,
-  parseScopeDecision,
-  parseScopeChange,
-  parseProgramDoc,
-  parseUuidParam,
-} from "./validate"
+import { BdpmInputError, parseCreateIdea, parseUpdateIdea, parseTransition, parseSprint, parseSprintPatch, parseTask, parseWeeklyReport, parseWeeklyReportPatch, parseCostEntry, parseRagOverride, parseScopeDecision, parseScopeChange, parseProgramDoc, parseUuidParam, parseClosing, parseNotulen } from "./validate"
 import type { WeeklyReportInput } from "./types"
 
 function issuesOf(fn: () => unknown): { path: string; message: string }[] {
@@ -254,5 +238,21 @@ describe("field objective & rencana kerja (Corporate Development)", () => {
   it("buat ide boleh membawa objective", () => {
     const out = parseCreateIdea({ title: "Ide", proposer: { name: "A", contact: "a@b.c" }, priority: "tinggi", picName: "Hilal" });
     expect(out).toMatchObject({ priority: "tinggi", picName: "Hilal" });
+  });
+});
+
+describe("mengosongkan isian", () => {
+  it("dokumen program dan penutupan menerima null untuk angka dan orang", () => {
+    expect(parseProgramDoc({ problem: "", costEstimateRp: null, bigPlanBudgetRp: null })).toEqual({ problem: "", costEstimateRp: null, bigPlanBudgetRp: null });
+    expect(parseClosing({ lessons: "", mentoringPicId: null })).toEqual({ lessons: "", mentoringPicId: null });
+  });
+  it("expectedUpdatedAt saja bukan perubahan, dan harus berupa waktu", () => {
+    expect(() => parseUpdateIdea({ expectedUpdatedAt: "2026-12-29T01:02:03.123456+00:00" })).toThrow();
+    expect(() => parseUpdateIdea({ title: "A", expectedUpdatedAt: "ngawur" })).toThrow();
+    expect(parseUpdateIdea({ title: "A", expectedUpdatedAt: "2026-12-29T01:02:03.123456+00:00" })).toEqual({ title: "A", expectedUpdatedAt: "2026-12-29T01:02:03.123456+00:00" });
+  });
+  it("notulen weekly: tanggal dan isi wajib", () => {
+    expect(parseNotulen({ meetingOn: "2026-12-24", markdown: "# A" })).toEqual({ meetingOn: "2026-12-24", markdown: "# A" });
+    expect(() => parseNotulen({ meetingOn: "2026-12-24", markdown: " " })).toThrow();
   });
 });

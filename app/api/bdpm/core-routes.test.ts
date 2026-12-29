@@ -34,6 +34,7 @@ const repo = vi.hoisted(() => ({
   getTransition: vi.fn(),
   getEscalation: vi.fn(),
   getRejectionNotice: vi.fn(),
+  getHandover: vi.fn(),
 }));
 
 vi.mock("@/lib/bdpm/actor", async () => {
@@ -218,6 +219,20 @@ describe("bdpm core routes", () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ status: "ok", idea: detail, transition: { id: "t1" }, rejectionNotice: { id: "r1" } });
       expect(repo.getEscalation).not.toHaveBeenCalled();
+    });
+
+    it("menolak Selesai sebelum dipakai user dan diserahkan ke Data IT", async () => {
+      as(atasanActor);
+      const close = { decision: "close", toStage: "selesai", expectedFromStage: "penutupan" };
+      const { POST } = await import("./ideas/[id]/transitions/route");
+      repo.getHandover.mockResolvedValue({ demoToUserOn: null, usedByUser: true, maintenanceToDataIt: false, notes: "" });
+      const blocked = await POST(jsonRequest(url, "POST", close), params({ id: IDEA_ID }));
+      expect(blocked.status).toBe(422);
+      expect(await blocked.json()).toEqual({ status: "criteria_unmet", missing: ["handover.maintenance_to_data_it"] });
+      expect(repo.applyTransition).not.toHaveBeenCalled();
+      repo.getHandover.mockResolvedValue({ demoToUserOn: null, usedByUser: true, maintenanceToDataIt: true, notes: "" });
+      repo.applyTransition.mockResolvedValue({ transitionId: "t1", rejectionNoticeId: null, escalationId: null });
+      expect((await POST(jsonRequest(url, "POST", close), params({ id: IDEA_ID }))).status).toBe(200);
     });
 
     it("fills allowed actions on illegal_transition and currentStage on conflict", async () => {

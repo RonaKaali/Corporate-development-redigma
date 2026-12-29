@@ -1,15 +1,17 @@
 import { requireBdpmActor, requireWriter } from "@/lib/bdpm/actor";
-import { ok, readJson, withErrors } from "@/lib/bdpm/http";
+import { BdpmHttpError, ok, readJson, withErrors } from "@/lib/bdpm/http";
 import { applyTransitionOr422, ideaIdFrom, today } from "@/lib/bdpm/route-kit";
 import {
   getConfig,
   getEscalation,
+  getHandover,
   getIdeaDetail,
   getRejectionNotice,
   getTransition,
   listTransitions,
 } from "@/lib/bdpm/repository";
 import { parseTransition } from "@/lib/bdpm/validate";
+import { handoverMissing } from "@/lib/bdpm/workplan";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +27,11 @@ export const POST = withErrors<{ id: string }>(async (request, { params }) => {
   const { actor, db } = await requireBdpmActor();
   requireWriter(actor);
   const input = parseTransition(await readJson(request));
+  // Proyek baru selesai bila sudah dipakai user dan perawatannya diserahkan ke Data IT.
+  if (input.decision === "close" && input.toStage === "selesai") {
+    const missing = handoverMissing(await getHandover(db, ideaId));
+    if (missing.length > 0) throw new BdpmHttpError(422, { status: "criteria_unmet", missing });
+  }
   const applied = await applyTransitionOr422(db, actor, ideaId, input);
   const config = await getConfig(db);
   const [idea, transition] = await Promise.all([

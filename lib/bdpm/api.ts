@@ -23,6 +23,14 @@ export interface BdpmApi {
   addRisk(id: string, input: T.RiskInput): Promise<ApiResult<{ risk: T.Risk }>>;
   updateBacklog(id: string, itemId: string, input: Partial<T.BacklogInput>): Promise<ApiResult<{ backlogItem: T.BacklogItem }>>;
   updateTask(id: string, taskId: string, input: Partial<T.TaskInput>): Promise<ApiResult<{ task: T.Task }>>;
+  updateSprint(id: string, sprintId: string, input: Partial<T.SprintInput>): Promise<ApiResult<{ sprint: T.Sprint }>>;
+  updateRisk(id: string, riskId: string, input: Partial<T.RiskInput>): Promise<ApiResult<{ risk: T.Risk }>>;
+  updateWeeklyReport(id: string, reportId: string, input: Partial<T.WeeklyReportInput>): Promise<ApiResult<{ weeklyReport: T.WeeklyReport }>>;
+  deleteSprint(id: string, sprintId: string): Promise<ApiResult<object>>;
+  deleteBacklog(id: string, itemId: string): Promise<ApiResult<object>>;
+  deleteTask(id: string, taskId: string): Promise<ApiResult<object>>;
+  deleteRisk(id: string, riskId: string): Promise<ApiResult<object>>;
+  deleteCostEntry(id: string, entryId: string): Promise<ApiResult<object>>;
   addScopeChange(id: string, input: T.ScopeChangeInput): Promise<ApiResult<{ scopeChange: T.ScopeChange }>>;
   scopeChanges(id: string): Promise<ApiResult<{ scopeChanges: T.ScopeChange[] }>>;
   decideScopeChange(id: string, changeId: string, input: T.ScopeDecisionInput): Promise<ApiResult<{ scopeChange: T.ScopeChange }>>;
@@ -36,6 +44,11 @@ export interface BdpmApi {
   closing(id: string): Promise<ApiResult<{ closing: T.Closing }>>;
   saveClosing(id: string, input: T.ClosingInput): Promise<ApiResult<{ closing: T.Closing }>>;
   signOff(id: string): Promise<ApiResult<{ closing: T.Closing }>>;
+  /** Arsip notulen weekly tim; `ready: false` = tabelnya belum ada di database. */
+  listNotulen(): Promise<ApiResult<{ ready: boolean; notulen: T.NotulenItem[] }>>;
+  getNotulen(id: string): Promise<ApiResult<{ notulen: T.NotulenFull }>>;
+  addNotulen(input: T.NotulenInput): Promise<ApiResult<{ notulen: T.NotulenItem }>>;
+  deleteNotulen(id: string): Promise<ApiResult<{ deleted: string }>>;
 }
 
 function fallback(status: number): T.ApiError {
@@ -112,6 +125,14 @@ export function createHttpApi(fetchImpl: typeof fetch = fetch, base = "/api/bdpm
     addRisk: (ideaId, input) => request("POST", `/ideas/${id(ideaId)}/risks`, input),
     updateBacklog: (ideaId, itemId, input) => request("PATCH", `/ideas/${id(ideaId)}/backlog/${id(itemId)}`, input),
     updateTask: (ideaId, taskId, input) => request("PATCH", `/ideas/${id(ideaId)}/tasks/${id(taskId)}`, input),
+    updateSprint: (ideaId, sprintId, input) => request("PATCH", `/ideas/${id(ideaId)}/sprints/${id(sprintId)}`, input),
+    updateRisk: (ideaId, riskId, input) => request("PATCH", `/ideas/${id(ideaId)}/risks/${id(riskId)}`, input),
+    updateWeeklyReport: (ideaId, reportId, input) => request("PATCH", `/ideas/${id(ideaId)}/weekly-reports/${id(reportId)}`, input),
+    deleteSprint: (ideaId, sprintId) => request("DELETE", `/ideas/${id(ideaId)}/sprints/${id(sprintId)}`),
+    deleteBacklog: (ideaId, itemId) => request("DELETE", `/ideas/${id(ideaId)}/backlog/${id(itemId)}`),
+    deleteTask: (ideaId, taskId) => request("DELETE", `/ideas/${id(ideaId)}/tasks/${id(taskId)}`),
+    deleteRisk: (ideaId, riskId) => request("DELETE", `/ideas/${id(ideaId)}/risks/${id(riskId)}`),
+    deleteCostEntry: (ideaId, entryId) => request("DELETE", `/ideas/${id(ideaId)}/cost-entries/${id(entryId)}`),
     addScopeChange: (ideaId, input) => request("POST", `/ideas/${id(ideaId)}/scope-changes`, input),
     scopeChanges: (ideaId) => request("GET", `/ideas/${id(ideaId)}/scope-changes`),
     decideScopeChange: (ideaId, changeId, input) =>
@@ -127,6 +148,10 @@ export function createHttpApi(fetchImpl: typeof fetch = fetch, base = "/api/bdpm
     closing: (ideaId) => request("GET", `/ideas/${id(ideaId)}/closing`),
     saveClosing: (ideaId, input) => request("PUT", `/ideas/${id(ideaId)}/closing`, input),
     signOff: (ideaId) => request("POST", `/ideas/${id(ideaId)}/closing/sign-off`),
+    listNotulen: () => request("GET", "/notulen"),
+    getNotulen: (notulenId) => request("GET", `/notulen/${id(notulenId)}`),
+    addNotulen: (input) => request("POST", "/notulen", input),
+    deleteNotulen: (notulenId) => request("DELETE", `/notulen/${id(notulenId)}`),
   };
 }
 

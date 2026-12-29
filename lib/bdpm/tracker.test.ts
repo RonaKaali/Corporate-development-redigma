@@ -33,7 +33,7 @@ describe("tracker proyek", () => {
   });
 
   it("opsi PIC unik terurut", () => {
-    expect(trackerPicOptions(IDEAS)).toEqual(["Hilal & Mojo", "Mojo", "Rifqi"]);
+    expect(trackerPicOptions(IDEAS)).toEqual(["Hilal", "Mojo", "Rifqi"]);
   });
 
   it("progress dijepit dan kosong tetap null", () => {
@@ -75,5 +75,17 @@ describe("tracker proyek", () => {
 
   it("nav memuat Weekly", () => {
     expect(BDPM_NAV.map((i) => i.href)).toContain("/bdpm/weekly");
+  });
+});
+
+describe("saringan per orang", () => {
+  const two = [
+    { ...IDEAS[0], id: "x", picName: "Hilal & Mojo" },
+    { ...IDEAS[0], id: "y", picName: "mojo" },
+    { ...IDEAS[0], id: "z", picName: "Rifqi" },
+  ];
+  it("pilihan berisi nama orang satu per satu, dan proyek berdua ikut tersaring", () => {
+    expect(trackerPicOptions(two)).toEqual(["Hilal", "Mojo", "Rifqi"]);
+    expect(filterTrackerIdeas(two, { pic: "Mojo" }).map((i) => i.id)).toEqual(["x", "y"]);
   });
 });
