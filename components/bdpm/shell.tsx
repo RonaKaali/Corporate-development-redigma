@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import { CalendarNavIcon, DashboardIcon, PipelineIcon, PlusIcon, LogoutIcon, ProjectIcon, TeamIcon, WeeklyIcon } from "@/components/bdpm/nav-icons";
+import { RecordingPill } from "@/components/bdpm/meeting-recorder";
 import { DEMO_BANNER_TEXT, isDemoMode } from "@/lib/bdpm/demo-mode";
 import { getBdpmAuth, type Session } from "@/lib/bdpm/auth";
 import { BDPM_NAV, SIGN_OUT_LABEL } from "@/lib/bdpm/nav";
@@ -116,6 +117,7 @@ export function BdpmShell({ session, children }: { session: Session; children: R
               <span className="demo-pill">● {DEMO_BANNER_TEXT}</span>
             </div>
           ) : null}
+          <RecordingPill />
           <div className="app-scroll">{children}</div>
 
           <nav className="bottom-nav" aria-label="Utama">

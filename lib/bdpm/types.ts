@@ -497,7 +497,7 @@ export type ApiError =
   | { status: "conflict"; currentStage?: Stage; /** penjelasan siap tampil */ detail?: string }
   | { status: "illegal_transition"; allowed: AllowedAction[] }
   | { status: "criteria_unmet"; missing: string[] }
-  | { status: "unavailable" }
+  | { status: "unavailable"; /** hanya transkrip: "limit" = jatah harian habis, "off" = mesin belum dipasang */ reason?: "limit" | "off" }
   | { status: "error" };
 
 export interface CreateIdeaInput extends ProjectObjective {

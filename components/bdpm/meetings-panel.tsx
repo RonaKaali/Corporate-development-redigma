@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { MeetingRecorderBox, projectScope } from "@/components/bdpm/meeting-recorder";
 import { Field, FormError } from "@/components/bdpm/common";
 import { isOk } from "@/lib/bdpm/api";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { formatTanggalPanjang, meetingToMarkdown, notulenToWordHtml, parseTranscript } from "@/lib/bdpm/notulen";
+import { splitPicNames } from "@/lib/bdpm/ops";
 import { meetingsWith, saveIdeaSafely } from "@/lib/bdpm/safe-save";
 import { newEntryId, normalizeWorkplan, sortedMeetings, todayWib } from "@/lib/bdpm/workplan";
 import type { IdeaDetail, WorkplanMeeting } from "@/lib/bdpm/types";
@@ -85,6 +87,12 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
     setForm((f) => (f ? { ...f, notes: f.notes.trim() ? `${f.notes.trim()}\n\n${text}` : text } : f));
   }
 
+  /** Transkrip rekaman masuk ke Hasil meeting tanpa penanda waktu supaya muat dan enak dibaca. */
+  function addTranscript(text: string) {
+    const plain = parseTranscript(text).map((l) => l.text).join("\n");
+    setForm((f) => (f && !f.notes.includes(plain) ? { ...f, notes: f.notes.trim() ? `${f.notes.trim()}\n\n${plain}` : plain } : f));
+  }
+
   const set = (patch: Partial<WorkplanMeeting>) => setForm((f) => (f ? { ...f, ...patch } : f));
 
   return (
@@ -116,6 +124,14 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
               <input id="mt-by" className="field-input" maxLength={100} value={form.by} onChange={(e) => set({ by: e.target.value })} placeholder="Nama pencatat" />
             </Field>
           </div>
+          {opened ? null : (
+            <MeetingRecorderBox
+              scope={projectScope(idea.id)}
+              label={idea.title}
+              names={[...form.participants.split(","), idea.title, ...splitPicNames(idea.picName)]}
+              onTranscript={addTranscript}
+            />
+          )}
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="mt-notes" className="field-label mb-0">Hasil meeting</label>

@@ -10,6 +10,7 @@ const CONTRACT: [string, string][] = [
   ["GET", "/members"],
   ["GET", "/config"],
   ["GET", "/dashboard"],
+  ["POST", "/transcribe"],
   ["GET", "/proposers"],
   ["GET", "/notulen"],
   ["POST", "/notulen"],

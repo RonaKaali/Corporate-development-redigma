@@ -9,6 +9,8 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Mesin transkrip rapat (Whisper) dari Cloudflare Workers AI. Tidak butuh kunci rahasia.
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true },
   "workers_dev": true,
   "preview_urls": false,

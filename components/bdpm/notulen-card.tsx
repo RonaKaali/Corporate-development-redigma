@@ -2,17 +2,18 @@
 
 import { useState, type ChangeEvent } from "react";
 import { CopyIcon } from "@/components/bdpm/ui-bits";
+import { MeetingRecorderBox } from "@/components/bdpm/meeting-recorder";
 import { Field, useLoad } from "@/components/bdpm/common";
 import { isOk } from "@/lib/bdpm/api";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { buildNotulen, formatTanggalPanjang, notulenFileName, notulenToWordHtml, parseTranscript } from "@/lib/bdpm/notulen";
-import { weeklySummaryText } from "@/lib/bdpm/ops";
+import { splitPicNames, weeklySummaryText } from "@/lib/bdpm/ops";
 import { lastMeetingOnOrBefore, newEntryId, todayWib } from "@/lib/bdpm/workplan";
 import type { Actor, DashboardResponse, NotulenFull } from "@/lib/bdpm/types";
 
 /**
- * Notulen rapat weekly: rekam rapat (alat terpisah) → tempel / unggah transkrip →
+ * Notulen rapat weekly: rekam rapat di sini (atau tempel / unggah transkrip) →
  * notulen lengkap (tanggal, peserta, status, keputusan, pembahasan per proyek,
  * transkrip) siap diunduh sebagai Word. Arsip dibagi ke seluruh tim lewat database;
  * selama tabelnya belum ada, arsip disimpan di browser ini seperti sebelumnya.
@@ -82,6 +83,15 @@ export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: A
   const [message, setMessage] = useState<string | null>(null);
   const [archive, setArchive] = useState<SavedNotulen[]>(readArchive);
   const lineCount = transcript.trim() ? parseTranscript(transcript).length : 0;
+
+  /** Ejaan nama yang benar untuk transkrip: peserta, PIC, lalu judul proyek yang masih berjalan. */
+  const running = data.ideas.filter((i) => i.status === "aktif");
+  const names = [...participants.split(","), ...running.flatMap((i) => splitPicNames(i.picName)), ...running.map((i) => i.title)];
+
+  function addTranscript(text: string, source: string) {
+    setTranscript((now) => (now.trim() && now.trim() !== text ? `${now.trim()}\n${text}` : text));
+    setSourceName(source);
+  }
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -190,8 +200,8 @@ export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: A
         <div className="min-w-0">
           <h2 id="notulen-heading" className="text-base font-bold">Notulen rapat</h2>
           <p className="text-xs text-muted-foreground">
-            Rekam rapat → tempel / unggah transkripnya di sini → notulen lengkap (tanggal, peserta, keputusan, pembahasan per
-            proyek, transkrip) siap diunduh sebagai Word.
+            Rekam meeting, transkripnya dibuat otomatis, lalu tekan Buat notulen. Hasilnya lengkap (tanggal, peserta, keputusan,
+            pembahasan per proyek, transkrip) dan siap diunduh sebagai Word.
           </p>
         </div>
         <button
@@ -203,14 +213,7 @@ export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: A
         </button>
       </div>
 
-      <ol className="mt-2 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
-        {["Rekam rapat (alat rekam / HP)", "Ubah jadi transkrip (.txt / .srt)", "Tempel di sini → Buat notulen"].map((t, i) => (
-          <li key={t} className="flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2">
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#07569D] text-[10px] font-bold text-white">{i + 1}</span>
-            {t}
-          </li>
-        ))}
-      </ol>
+      <MeetingRecorderBox scope="weekly" label="Weekly" names={names} onTranscript={addTranscript} />
 
       <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-3">
         <Field label="Tanggal rapat" id="nt-date" hint={formatTanggalPanjang(date)}>
