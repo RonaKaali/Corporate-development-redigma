@@ -7,14 +7,20 @@ import { canEditProject } from "@/lib/bdpm/project-access";
 import { saveIdeaSafely } from "@/lib/bdpm/safe-save";
 import { CalendarIcon, DueChip, PicChips, ProgressBar } from "@/components/bdpm/ui-bits";
 import { getBdpmApi } from "@/lib/bdpm/source";
-import { isOk } from "@/lib/bdpm/api";
+import { isOk, type ApiResult, type BdpmApi } from "@/lib/bdpm/api";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { PROJECT_STEPS, formatTanggalId, progressValue } from "@/lib/bdpm/tracker";
 import { DECISION_KIND_LABELS, isStale, stepIndexOf } from "@/lib/bdpm/ops";
+import { FollowUpCard, FollowUpForm } from "@/components/bdpm/follow-ups";
 import { NotulenCard } from "@/components/bdpm/notulen-card";
+import { ReminderCard } from "@/components/bdpm/reminder-card";
+import { StopProposal } from "@/components/bdpm/stop-proposal";
 import {
   HANDOVER_LABELS,
+  agendaMeeting,
   clarityMissing,
+  daysBetween,
+  weeklyProgress,
   currentStepIndex,
   handoverStatus,
   lastMeetingOnOrBefore,
@@ -26,7 +32,7 @@ import {
   todayWib,
   newEntryId,
 } from "@/lib/bdpm/workplan";
-import type { DashboardResponse, IdeaSummary, WeeklyDecisionKind } from "@/lib/bdpm/types";
+import type { Actor, FollowUp, IdeaSummary, Member, WeeklyDecisionKind } from "@/lib/bdpm/types";
 
 const DECISION_STYLE: Record<WeeklyDecisionKind, string> = {
   lanjut: "badge-selesai",
@@ -35,7 +41,7 @@ const DECISION_STYLE: Record<WeeklyDecisionKind, string> = {
 };
 
 /** Catat keputusan rapat untuk satu proyek: lanjut / hold / usul stop + catatan. */
-function DecisionBox({ idea, onSaved }: { idea: IdeaSummary; onSaved: () => void }) {
+function DecisionBox({ idea, actor, onSaved }: { idea: IdeaSummary; actor: Actor; onSaved: () => void }) {
   const api = getBdpmApi();
   const wp = normalizeWorkplan(idea.workplan);
   const latest = [...wp.decisions].sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id))[0];
@@ -44,6 +50,7 @@ function DecisionBox({ idea, onSaved }: { idea: IdeaSummary; onSaved: () => void
   const [by, setBy] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isAtasan = actor.roles.includes("atasan");
 
   async function save() {
     if (!kind) return;
@@ -63,7 +70,7 @@ function DecisionBox({ idea, onSaved }: { idea: IdeaSummary; onSaved: () => void
         }
         const hold = kind === "hold";
         return {
-          workplan: changeHold(now, { hold, wasHold: fresh.onHold ?? false, reason: note.trim(), by: decidedBy, today: todayWib(), id }),
+          workplan: changeHold(now, { hold, wasHold: fresh.onHold ?? false, reason: note.trim(), by: decidedBy, today: todayWib(), id, byAtasan: isAtasan }),
           onHold: hold,
         };
       });
@@ -110,7 +117,7 @@ function DecisionBox({ idea, onSaved }: { idea: IdeaSummary; onSaved: () => void
           <button type="button" className="btn-yellow" disabled={busy} onClick={save}>{busy ? "Menyimpan..." : "Simpan"}</button>
           {kind === "stop" ? (
             <p className="text-[11px] text-muted-foreground md:col-span-3">
-              Usul stop hanya dicatat. Menghentikan proyek tetap lewat aksi tahap &quot;Tolak&quot; oleh atasan di halaman detail.
+              Usul stop masuk ke Tugasku atasan dan ditagih terus sampai atasan memutuskan.
             </p>
           ) : null}
         </div>
@@ -120,13 +127,23 @@ function DecisionBox({ idea, onSaved }: { idea: IdeaSummary; onSaved: () => void
   );
 }
 
-function WeeklyProjectCard({ idea, data, canEdit, onSaved }: { idea: IdeaSummary; data: DashboardResponse; canEdit: boolean; onSaved: () => void }) {
-  const weekly = data.weekly?.find((w) => w.ideaId === idea.id)?.report;
+function WeeklyProjectCard({ idea, data, onSaved }: { idea: IdeaSummary; data: WeeklyData; onSaved: () => void }) {
+  const { actor } = data;
+  const canEdit = canEditProject(idea, actor);
+  const [adding, setAdding] = useState(false);
   const progress = progressValue(idea);
   const wp = normalizeWorkplan(idea.workplan);
   const today = todayWib();
   const stepIdx = currentStepIndex(wp.steps);
   const lastUpdate = sortedUpdates(wp.updates)[0];
+  const meeting = agendaMeeting(today);
+  const week = weeklyProgress(wp, meeting);
+  // Laporan mingguan lama hanya dipakai selama belum ada update progres minggu itu.
+  const report = data.weekly?.find((w) => w.ideaId === idea.id)?.report;
+  const legacy = week.done.length === 0 && report && daysBetween(report.weekStart, meeting) <= 10 ? report : null;
+  const nextText = legacy?.next || week.next;
+  const blocker = legacy?.blockers || week.blocker;
+  const tasks = data.followUps.filter((f) => f.ideaId === idea.id && f.status === "terbuka").length;
   const stale = isStale(idea, today);
   const inMonitoring = idea.currentStage === "pemantauan" || idea.currentStage === "penutupan";
   const bigStep = PROJECT_STEPS[stepIndexOf(idea.currentStage)]?.label;
@@ -182,28 +199,56 @@ function WeeklyProjectCard({ idea, data, canEdit, onSaved }: { idea: IdeaSummary
         {wp.ideaSource ? (
           <div><dt className="inline font-semibold">Sumber ide: </dt><dd className="inline">{wp.ideaSource}</dd></div>
         ) : null}
-        <div className={isIdea && !lastUpdate ? "hidden" : ""}>
-          <dt className="inline font-semibold">Update terakhir: </dt>
-          <dd className="inline">{lastUpdate ? `${formatTanggalId(lastUpdate.on)} (${lastUpdate.by}) — ${lastUpdate.note}` : "belum ada"}</dd>
-        </div>
-        {weekly ? (
+        {isIdea && !lastUpdate ? null : (
           <>
-            <div><dt className="inline font-semibold">Selesai minggu ini: </dt><dd className="inline">{weekly.done || "—"}</dd></div>
-            <div><dt className="inline font-semibold">Berikutnya: </dt><dd className="inline">{weekly.next || "—"}</dd></div>
-            <div className="md:col-span-2"><dt className="inline font-semibold">Blocker: </dt><dd className="inline">{weekly.blockers || "Tidak ada"}</dd></div>
+            <div className="md:col-span-2">
+              <dt className="font-semibold">Update minggu ini:</dt>
+              <dd>
+                {week.done.length ? (
+                  <ul className="list-disc pl-5">
+                    {week.done.map((u) => <li key={u.id} className="break-words">{u.note} <span className="text-xs text-muted-foreground">({formatTanggalId(u.on)}, {u.by})</span></li>)}
+                  </ul>
+                ) : legacy ? legacy.done : (
+                  <span className="text-muted-foreground">Belum ada{lastUpdate ? `. Terakhir ${formatTanggalId(lastUpdate.on)}: ${lastUpdate.note}` : ""}</span>
+                )}
+              </dd>
+            </div>
+            <div><dt className="inline font-semibold">Berikutnya: </dt><dd className="inline break-words">{nextText || "belum diisi"}</dd></div>
+            <div><dt className="inline font-semibold">Kendala: </dt><dd className={`inline break-words ${blocker ? "font-semibold text-red-700" : ""}`}>{blocker || "tidak ada"}</dd></div>
           </>
-        ) : null}
+        )}
       </dl>
 
-      {canEdit ? <DecisionBox idea={idea} onSaved={onSaved} /> : null}
+      <div className="mt-2 empty:hidden"><StopProposal idea={idea} actor={actor} onDone={onSaved} /></div>
+      {canEdit ? <DecisionBox idea={idea} actor={actor} onSaved={onSaved} /> : null}
+      {adding ? (
+        <div className="mt-2">
+          <FollowUpForm members={data.members} ideaId={idea.id} meetingOn={lastMeetingOnOrBefore(today)} onCancel={() => setAdding(false)} onDone={() => { setAdding(false); onSaved(); }} />
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {data.ready && actor.roles.length > 0 ? <button type="button" className="chip text-xs" onClick={() => setAdding(true)}>+ Tugas dari rapat</button> : null}
+          {tasks ? <a href="#tugas-rapat" className="link text-xs">{tasks} tugas masih terbuka</a> : null}
+        </div>
+      )}
     </article>
   );
+}
+
+type WeeklyData = DashboardWithActor & { members: Member[]; ready: boolean; followUps: FollowUp[] };
+
+async function loadWeekly(api: BdpmApi): Promise<ApiResult<WeeklyData>> {
+  const [data, members, followUps] = await Promise.all([dashboardWithActor(api), api.members(), api.listFollowUps()]);
+  if (!isOk(data)) return data;
+  if (!isOk(members)) return members;
+  if (!isOk(followUps)) return followUps;
+  return { ...data, members: members.members, ready: followUps.ready, followUps: followUps.followUps };
 }
 
 /** Agenda weekly follow-up Corporate Development: Kamis 12.00–13.00 WIB. */
 export function WeeklyScreen() {
   const api = getBdpmApi();
-  const { state, reload } = useLoad(() => dashboardWithActor(api), "weekly");
+  const { state, reload } = useLoad(() => loadWeekly(api), "weekly");
   const meeting = nextWeeklyMeeting();
   /** Rapat yang keputusannya sedang dicatat: Kamis hari ini atau Kamis terakhir. */
   const lastMeeting = lastMeetingOnOrBefore(todayWib());
@@ -211,7 +256,7 @@ export function WeeklyScreen() {
   return (
     <BdpmPage title="Weekly follow-up" subtitle="Rapat mingguan tiap Kamis 12.00–13.00 WIB: progress, blocker, lalu keputusan lanjut / hold / stop.">
       <LoadView state={state} reload={reload}>
-        {(data: DashboardWithActor) => {
+        {(data: WeeklyData) => {
           const running = data.ideas.filter((i) => i.status === "aktif" && !i.onHold);
           const active = running.filter((i) => stepIndexOf(i.currentStage) >= 2)
             .sort((a, b) => stepIndexOf(b.currentStage) - stepIndexOf(a.currentStage));
@@ -261,14 +306,18 @@ export function WeeklyScreen() {
                 </section>
               ) : null}
 
-              <NotulenCard data={data} actor={data.actor} />
+              <FollowUpCard ready={data.ready} followUps={data.followUps} ideas={data.ideas} actor={data.actor} members={data.members} onChanged={refresh} />
+
+              <ReminderCard ideas={data.ideas} escalations={openEscalations} followUps={data.followUps} members={data.members} />
+
+              <NotulenCard data={data} actor={data.actor} followUps={data.followUps} members={data.members} />
 
               <section className="flex min-w-0 flex-col gap-3" aria-labelledby="weekly-aktif">
                 <h2 id="weekly-aktif" className="text-lg font-bold">Proyek berjalan</h2>
                 {active.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada proyek berjalan.</p>
                 ) : (
-                  active.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} canEdit={canEditProject(idea, data.actor)} onSaved={refresh} />)
+                  active.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} onSaved={refresh} />)
                 )}
               </section>
 
@@ -280,7 +329,7 @@ export function WeeklyScreen() {
                 {incoming.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada ide yang menunggu.</p>
                 ) : (
-                  incoming.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} canEdit={canEditProject(idea, data.actor)} onSaved={refresh} />)
+                  incoming.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} onSaved={refresh} />)
                 )}
               </section>
 
@@ -289,7 +338,7 @@ export function WeeklyScreen() {
                 {held.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada proyek yang sedang hold.</p>
                 ) : (
-                  held.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} canEdit={canEditProject(idea, data.actor)} onSaved={refresh} />)
+                  held.map((idea) => <WeeklyProjectCard key={`${idea.id}-${idea.updatedAt}`} idea={idea} data={data} onSaved={refresh} />)
                 )}
               </section>
 

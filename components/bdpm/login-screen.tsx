@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/bdpm/brand-logo";
 import { useRedirectIfSignedIn } from "@/components/bdpm/use-session";
+import { HOME_PATH } from "@/lib/bdpm/nav";
 import { callbackErrorMessage, getBdpmAuth, safeNext, signInMessage } from "@/lib/bdpm/auth";
 
 export function LoginScreen() {
@@ -29,7 +30,7 @@ export function LoginScreen() {
   const handleGoogle = async () => {
     setAuthError("");
     setGoogleBusy(true);
-    const result = await getBdpmAuth().signInWithGoogle(new URLSearchParams(window.location.search).get("next") ?? "/bdpm");
+    const result = await getBdpmAuth().signInWithGoogle(new URLSearchParams(window.location.search).get("next") ?? HOME_PATH);
     if (!result.ok) {
       setAuthError(signInMessage(result.reason));
       setGoogleBusy(false);

@@ -8,9 +8,11 @@ import { isOk } from "@/lib/bdpm/api";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { buildNotulen, formatTanggalPanjang, notulenFileName, notulenToWordHtml, parseTranscript } from "@/lib/bdpm/notulen";
+import { openFollowUps, ownerName } from "@/lib/bdpm/my-work";
 import { splitPicNames, weeklySummaryText } from "@/lib/bdpm/ops";
+import { formatTanggalId } from "@/lib/bdpm/tracker";
 import { lastMeetingOnOrBefore, newEntryId, todayWib } from "@/lib/bdpm/workplan";
-import type { Actor, DashboardResponse, NotulenFull } from "@/lib/bdpm/types";
+import type { Actor, DashboardResponse, FollowUp, Member, NotulenFull } from "@/lib/bdpm/types";
 
 /**
  * Notulen rapat weekly: rekam rapat di sini (atau tempel / unggah transkrip) →
@@ -63,7 +65,7 @@ function download(content: string, fileName: string, type: string) {
 const downloadWord = (markdown: string, date: string) =>
   download(notulenToWordHtml(markdown, notulenFileName(date)), `${notulenFileName(date)}.doc`, "application/msword");
 
-export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: Actor }) {
+export function NotulenCard({ data, actor, followUps, members }: { data: DashboardResponse; actor: Actor; followUps: readonly FollowUp[]; members: readonly Member[] }) {
   const api = getBdpmApi();
   const { state: team, reload: reloadTeam } = useLoad(() => api.listNotulen(), "notulen");
   const teamReady = team.kind === "ok" && team.data.ready;
@@ -87,6 +89,12 @@ export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: A
   /** Ejaan nama yang benar untuk transkrip: peserta, PIC, lalu judul proyek yang masih berjalan. */
   const running = data.ideas.filter((i) => i.status === "aktif");
   const names = [...participants.split(","), ...running.flatMap((i) => splitPicNames(i.picName)), ...running.map((i) => i.title)];
+
+  /** Tugas yang dibuat di rapat tanggal ini, ditambah yang masih terbuka dari rapat sebelumnya. */
+  const open = openFollowUps(followUps, data.ideas);
+  const tasks = followUps
+    .filter((f) => f.meetingOn === date || (f.meetingOn < date && open.includes(f)))
+    .map((f) => ({ title: f.title, owner: ownerName(f.ownerId, members), dueOn: f.dueOn, project: data.ideas.find((i) => i.id === f.ideaId)?.title ?? null, done: f.status === "selesai" }));
 
   function addTranscript(text: string, source: string) {
     setTranscript((now) => (now.trim() && now.trim() !== text ? `${now.trim()}\n${text}` : text));
@@ -117,7 +125,7 @@ export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: A
     }
     setResultDate(date);
     setResult(
-      buildNotulen({ date, participants, notetaker, extraNotes, sourceName, transcript, ideas: data.ideas, today }),
+      buildNotulen({ date, participants, notetaker, extraNotes, sourceName, transcript, ideas: data.ideas, today, tasks }),
     );
     setMessage(null);
   }
@@ -207,7 +215,7 @@ export function NotulenCard({ data, actor }: { data: DashboardResponse; actor: A
         <button
           type="button"
           className="chip text-xs"
-          onClick={() => copy(weeklySummaryText(data.ideas, date, today), "Ringkasan singkat untuk grup WA tersalin.")}
+          onClick={() => copy(weeklySummaryText(data.ideas, date, today, tasks.filter((t) => !t.done).map((t) => `${t.owner}: ${t.title}${t.project ? ` (${t.project})` : ""}, tenggat ${formatTanggalId(t.dueOn)}`)), "Ringkasan singkat untuk grup WA tersalin.")}
         >
           <CopyIcon className="h-3.5 w-3.5" /> Salin ringkasan singkat (WA)
         </button>

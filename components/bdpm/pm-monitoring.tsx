@@ -3,20 +3,13 @@
 import { getBdpmApi } from "@/lib/bdpm/source";
 import { canEdit } from "@/lib/bdpm/permissions";
 import { RAG_LABELS } from "@/lib/bdpm/labels";
-import { formatRp, todayWib, mondayOf, blockersText } from "@/lib/bdpm/messages";
+import { formatRp, todayWib, blockersText } from "@/lib/bdpm/messages";
 import { rollupByMonth } from "@/lib/bdpm/rollup";
-import type { Actor, IdeaDetail, Member, RagColor, CostKind, WeeklyReport } from "@/lib/bdpm/types";
+import type { Actor, IdeaDetail, Member, RagColor, CostKind } from "@/lib/bdpm/types";
 import { LoadView, RagBadge, useLoad, parseRp } from "./common";
-import { QuickForm, ReadList, type FieldSpec } from "./quick-form";
+import { QuickForm, ReadList } from "./quick-form";
 import { RowTools } from "./row-tools";
 import { CostRollupTable } from "./cost-rollup";
-
-const weeklyFields = (report?: WeeklyReport): FieldSpec[] => [
-  { name: "done", label: "Yang selesai", kind: "textarea", required: true, initial: report?.done },
-  { name: "next", label: "Rencana berikutnya", kind: "textarea", required: true, initial: report?.next },
-  { name: "blockers", label: "Hambatan", kind: "textarea", initial: report?.blockers },
-  { name: "demoable", label: "Hasil yang bisa dilihat/dicoba", kind: "textarea", initial: report?.demoable },
-];
 
 export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; actor: Actor; members: Member[]; onSaved: () => void }) {
   const api = getBdpmApi();
@@ -124,61 +117,28 @@ export function MonitoringSection({ idea, actor, onSaved }: { idea: IdeaDetail; 
 
                 <div className="flex flex-col gap-3 border-t border-border pt-3">
                   <h3 className="text-xs font-bold uppercase text-muted-foreground">Laporan mingguan</h3>
-                  {data.weeklyReports.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Belum ada laporan mingguan.</p>
-                  ) : (
-                    <div className="flex flex-col gap-4">
-                      {data.weeklyReports.map((w) => (
-                        <div key={w.id} className="flex flex-col gap-2 border-b border-border pb-3">
-                          <h4 className="text-xs font-bold text-muted-foreground">Minggu mulai {w.weekStart}</h4>
-                          <ReadList
-                            items={[
-                              ["Selesai", w.done],
-                              ["Berikutnya", w.next],
-                              ["Hambatan", blockersText(w.blockers)],
-                              ["Bisa dilihat/dicoba", w.demoable],
-                            ]}
-                          />
-                          {editable ? (
-                            <RowTools
-                              id={w.id}
-                              name={`laporan minggu ${w.weekStart}`}
-                              onDone={refresh}
-                              edit={{
-                                onSubmit: (v) => api.updateWeeklyReport(idea.id, w.id, { done: v.done, next: v.next, blockers: v.blockers, demoable: v.demoable }),
-                                fields: weeklyFields(w),
-                              }}
+                  <p className="text-sm text-muted-foreground">
+                    Tidak perlu diisi lagi. Agenda Weekly diambil otomatis dari Update progres di tab Rencana kerja.
+                  </p>
+                  {data.weeklyReports.length > 0 ? (
+                    <details>
+                      <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Laporan lama ({data.weeklyReports.length})</summary>
+                      <div className="mt-2 flex flex-col gap-4">
+                        {data.weeklyReports.map((w) => (
+                          <div key={w.id} className="flex flex-col gap-2 border-b border-border pb-3">
+                            <h4 className="text-xs font-bold text-muted-foreground">Minggu mulai {w.weekStart}</h4>
+                            <ReadList
+                              items={[
+                                ["Selesai", w.done],
+                                ["Berikutnya", w.next],
+                                ["Hambatan", blockersText(w.blockers)],
+                                ["Bisa dilihat/dicoba", w.demoable],
+                              ]}
                             />
-                          ) : null}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {editable ? (
-                    <QuickForm
-                      prefix="weekly"
-                      submitLabel="Tambah laporan mingguan"
-                      onDone={() => {
-                        reload();
-                        onSaved();
-                      }}
-                      onSubmit={async (vals) => {
-                        const res = await api.addWeeklyReport(idea.id, {
-                          weekStart: vals.weekStart ?? mondayOf(todayWib()),
-                          done: vals.done ?? "",
-                          next: vals.next ?? "",
-                          blockers: vals.blockers ?? "",
-                          demoable: vals.demoable ?? "",
-                        });
-                        return res.status === "conflict"
-                          ? { status: "invalid", issues: [{ path: "weekStart", message: "Laporan untuk minggu ini sudah ada. Pakai tombol Ubah di laporan itu." }] }
-                          : res;
-                      }}
-                      fields={[
-                        { name: "weekStart", label: "Minggu mulai (hari Senin)", kind: "monday", required: true, initial: mondayOf(todayWib()) },
-                        ...weeklyFields(),
-                      ]}
-                    />
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                   ) : null}
                 </div>
 

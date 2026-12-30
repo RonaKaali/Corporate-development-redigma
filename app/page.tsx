@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
+import { HOME_PATH } from "@/lib/bdpm/nav";
 
 export default function Home() {
-  redirect("/bdpm");
+  redirect(HOME_PATH);
 }

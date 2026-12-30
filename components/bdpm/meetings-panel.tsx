@@ -143,7 +143,7 @@ export function MeetingsPanel({ idea, canEdit, onSaved }: { idea: IdeaDetail; ca
             <textarea id="mt-notes" className="field-input" rows={8} value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Apa saja yang dibahas dan disepakati" />
           </div>
           <Field label="Tindak lanjut" id="mt-follow">
-            <textarea id="mt-follow" className="field-input" rows={3} maxLength={5000} value={form.followUp} onChange={(e) => set({ followUp: e.target.value })} placeholder="Siapa mengerjakan apa, kapan selesai" />
+            <textarea id="mt-follow" className="field-input" rows={3} maxLength={5000} value={form.followUp} onChange={(e) => set({ followUp: e.target.value })} placeholder="Catatan singkat. Tugas bernama dan bertenggat diisi di Tugas dari rapat, di atas." />
           </Field>
           <Field label="Meeting berikutnya (opsional)" id="mt-next">
             <input id="mt-next" type="date" className="field-input md:max-w-[220px]" value={form.nextOn ?? ""} onChange={(e) => set({ nextOn: e.target.value || null })} />

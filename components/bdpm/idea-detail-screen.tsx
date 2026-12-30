@@ -8,7 +8,7 @@ import { visibleFrom } from "@/lib/bdpm/permissions";
 import { BOARD_STAGES, DECISION_LABELS, ROLE_LABELS, STATUS_LABELS, stageTitle } from "@/lib/bdpm/labels";
 import { PROJECT_STEPS, progressValue } from "@/lib/bdpm/tracker";
 import { stepIndexOf, type DetailTabKey } from "@/lib/bdpm/ops";
-import { todayWib } from "@/lib/bdpm/workplan";
+import { normalizeWorkplan, pendingStop, todayWib } from "@/lib/bdpm/workplan";
 import { DueChip, PicChips, ProgressBar } from "./ui-bits";
 import type { Actor, IdeaDetail, Member, Stage } from "@/lib/bdpm/types";
 import { BdpmPage, LoadView, RagBadge, useLoad, memberName } from "./common";
@@ -23,6 +23,8 @@ import { EscalationSection, ClosingSection } from "./pm-closing";
 import { ObjectivePanel } from "./objective-panel";
 import { WorkplanPanel } from "./workplan-panel";
 import { MeetingsPanel } from "./meetings-panel";
+import { ProjectFollowUps } from "./follow-ups";
+import { StopProposal } from "./stop-proposal";
 import { DeleteProjectButton, EditProjectButton } from "./project-actions";
 import { canDeleteProject, canEditProject } from "@/lib/bdpm/project-access";
 
@@ -251,6 +253,12 @@ export function IdeaDetailScreen({
                   }
                 />
 
+                {idea.status === "aktif" && pendingStop(normalizeWorkplan(idea.workplan).decisions) ? (
+                  <section id="usul-stop" className="rounded-2xl">
+                    <StopProposal idea={idea} actor={actor} onDone={refresh} />
+                  </section>
+                ) : null}
+
                 <div role="tablist" aria-label="Bagian detail proyek" className="flex gap-1 overflow-x-auto rounded-2xl bg-white/70 p-1 shadow-sm ring-1 ring-slate-200">
                   {TABS.map((t) => (
                     <button
@@ -288,12 +296,15 @@ export function IdeaDetailScreen({
                         onEditingChange={setEditing}
                         onSaved={refresh}
                       />
-                      <WorkplanPanel idea={idea} canEdit={canEditProject(idea, actor)} canPropose={actor.roles.includes("bd")} onSaved={refresh} part="ringkasan" />
+                      <WorkplanPanel idea={idea} canEdit={canEditProject(idea, actor)} canPropose={actor.roles.includes("bd")} isAtasan={actor.roles.includes("atasan")} onSaved={refresh} part="ringkasan" />
                     </>
                   ) : null}
                   {tab === "kerja" ? <WorkplanPanel idea={idea} canEdit={canEditProject(idea, actor)} canPropose={actor.roles.includes("bd")} onSaved={refresh} part="kerja" /> : null}
                   {tab === "notulensi" ? (
-                    <MeetingsPanel key={`m-${idea.updatedAt}`} idea={idea} canEdit={canEditProject(idea, actor)} onSaved={refresh} />
+                    <>
+                      <ProjectFollowUps idea={idea} actor={actor} members={members} />
+                      <MeetingsPanel key={`m-${idea.updatedAt}`} idea={idea} canEdit={canEditProject(idea, actor)} onSaved={refresh} />
+                    </>
                   ) : null}
                   {tab === "bd" ? (
                     <>

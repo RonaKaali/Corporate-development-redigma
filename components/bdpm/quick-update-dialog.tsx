@@ -7,7 +7,7 @@ import { getBdpmApi } from "@/lib/bdpm/source";
 import { errorMessage } from "@/lib/bdpm/messages";
 import { memberShortName } from "@/lib/bdpm/people";
 import { saveIdeaSafely } from "@/lib/bdpm/safe-save";
-import { FUTURE_UPDATE, newEntryId, normalizeWorkplan, todayWib } from "@/lib/bdpm/workplan";
+import { FUTURE_UPDATE, newEntryId, normalizeWorkplan, todayWib, updateExtras } from "@/lib/bdpm/workplan";
 import type { IdeaSummary } from "@/lib/bdpm/types";
 
 /** Jendela cepat "Tulis update progres" — langsung dari dashboard, tanpa buka detail proyek. */
@@ -23,6 +23,8 @@ export function QuickUpdateDialog({
   const api = getBdpmApi();
   const [on, setOn] = useState(todayWib());
   const [note, setNote] = useState("");
+  const [next, setNext] = useState("");
+  const [blocker, setBlocker] = useState("");
   const [by, setBy] = useState("");
   const [progress, setProgress] = useState(idea.progressPct == null ? "" : String(idea.progressPct));
   const [busy, setBusy] = useState(false);
@@ -64,7 +66,7 @@ export function QuickUpdateDialog({
     setBusy(true);
     setError(null);
     try {
-      const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—" };
+      const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—", ...updateExtras(next, blocker) };
       const res = await saveIdeaSafely(api, idea.id, (fresh) => {
         const wp = normalizeWorkplan(fresh.workplan);
         return {
@@ -100,6 +102,14 @@ export function QuickUpdateDialog({
         <Field label="Apa yang selesai / berubah?" id="qu-note">
           <textarea id="qu-note" className="field-input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus placeholder="cth. Halaman checkout selesai, tinggal uji ke user" />
         </Field>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <Field label="Berikutnya (opsional)" id="qu-next">
+            <input id="qu-next" className="field-input" value={next} onChange={(e) => setNext(e.target.value)} placeholder="cth. Uji ke 3 user" />
+          </Field>
+          <Field label="Kendala (opsional)" id="qu-blocker">
+            <input id="qu-blocker" className="field-input" value={blocker} onChange={(e) => setBlocker(e.target.value)} placeholder="cth. Menunggu akses data" />
+          </Field>
+        </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-3">
           <Field label="Tanggal" id="qu-on">
             <input id="qu-on" type="date" max={todayWib()} className="field-input" value={on} onChange={(e) => setOn(e.target.value)} />

@@ -30,6 +30,7 @@ import {
   toggleStep,
   workflowProgress,
   newEntryId,
+  updateExtras,
 } from "@/lib/bdpm/workplan";
 import type { IdeaDetail, ProjectWorkplan, Stage, WorkplanPerson, WorkplanStep } from "@/lib/bdpm/types";
 
@@ -411,6 +412,8 @@ function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
   const today = todayWib();
   const [on, setOn] = useState(today);
   const [note, setNote] = useState("");
+  const [next, setNext] = useState("");
+  const [blocker, setBlocker] = useState("");
   const [by, setBy] = useState(idea.picName ?? "");
   const [showAll, setShowAll] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
@@ -426,8 +429,12 @@ function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
       setDateError(FUTURE_UPDATE);
       return;
     }
-    const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—" };
-    if (await save((fresh) => ({ workplan: { ...fresh, updates: [...fresh.updates, entry] } }))) setNote("");
+    const entry = { id: newEntryId("update"), on, note: note.trim(), by: by.trim() || "—", ...updateExtras(next, blocker) };
+    if (await save((fresh) => ({ workplan: { ...fresh, updates: [...fresh.updates, entry] } }))) {
+      setNote("");
+      setNext("");
+      setBlocker("");
+    }
   }
 
   return (
@@ -438,7 +445,7 @@ function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
     >
       <p className="text-xs text-muted-foreground">
         Catat kemajuan kapan saja (tidak harus harian). Proyek aktif tanpa update lebih dari 7 hari ditandai perlu follow-up
-        di weekly Kamis.
+        di weekly Kamis. Isi agenda Weekly diambil dari sini, jadi cukup tulis sekali.
       </p>
       <FormError message={dateError ?? error} />
       {canEdit ? <form onSubmit={submit} noValidate className="grid min-w-0 gap-2 md:grid-cols-[150px_1fr_140px_auto]">
@@ -446,6 +453,8 @@ function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
         <input aria-label="Isi update" className="field-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Apa yang selesai / berubah hari ini?" />
         <input aria-label="Oleh" className="field-input" value={by} onChange={(e) => setBy(e.target.value)} placeholder="Oleh" />
         <button type="submit" className="btn-yellow" disabled={busy || !note.trim() || !on}>Catat</button>
+        <input aria-label="Berikutnya (opsional)" className="field-input md:col-span-2" value={next} onChange={(e) => setNext(e.target.value)} placeholder="Berikutnya mau apa? (opsional)" />
+        <input aria-label="Kendala (opsional)" className="field-input md:col-span-2" value={blocker} onChange={(e) => setBlocker(e.target.value)} placeholder="Ada kendala? (opsional)" />
       </form> : null}
       {updates.length === 0 ? (
         <p className="text-sm text-muted-foreground">Belum ada update progres.</p>
@@ -455,6 +464,8 @@ function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
             <li key={u.id} className="border-b border-border pb-2 text-sm last:border-b-0">
               <span className="text-xs text-muted-foreground">{formatTanggalId(u.on)} · {u.by}</span>
               <p className="whitespace-pre-wrap break-words">{u.note}</p>
+              {u.next ? <p className="break-words text-xs text-slate-600"><span className="font-semibold">Berikutnya:</span> {u.next}</p> : null}
+              {u.blocker ? <p className="break-words text-xs text-red-700"><span className="font-semibold">Kendala:</span> {u.blocker}</p> : null}
             </li>
           ))}
         </ul>
@@ -476,7 +487,7 @@ function UpdatesSection({ idea, wp, canEdit, onSaved }: SectionProps) {
 
 const holdForm = (idea: IdeaDetail, wp: ProjectWorkplan) => ({ onHold: idea.onHold ?? false, reason: wp.holdReason, by: wp.holdDecidedBy });
 
-function HoldSection({ idea, wp, canEdit, onSaved }: SectionProps) {
+function HoldSection({ idea, wp, canEdit, isAtasan, onSaved }: SectionProps & { isAtasan: boolean }) {
   const { busy, error, save, clearError } = useIdeaSave(idea.id, onSaved);
   const [editing, setEditing] = useState(false);
   const [onHold, setOnHold] = useState(idea.onHold ?? false);
@@ -510,7 +521,7 @@ function HoldSection({ idea, wp, canEdit, onSaved }: SectionProps) {
       if (!changed) return null;
       if (Object.keys(changed).length === 0) return {};
       return {
-        workplan: changeHold(fresh, { hold: onHold, wasHold: freshIdea.onHold ?? false, reason: edited.reason, by: edited.by, today: todayWib(), id }),
+        workplan: changeHold(fresh, { hold: onHold, wasHold: freshIdea.onHold ?? false, reason: edited.reason, by: edited.by, today: todayWib(), id, byAtasan: isAtasan }),
         onHold,
       };
     });
@@ -521,7 +532,7 @@ function HoldSection({ idea, wp, canEdit, onSaved }: SectionProps) {
     <Card id="wp-hold" title="Keputusan lanjut / hold" badge={idea.onHold ? <span className="badge badge-masalah">Hold</span> : <span className="badge badge-selesai">Lanjut</span>}>
       <p className="text-xs text-muted-foreground">
         Keputusan &quot;dibukukan dulu&quot; wajib dicatat dengan alasan dan siapa yang memutuskan, agar tim tidak terus mengerjakan
-        proyek yang sebenarnya sudah ditahan. Stop permanen pakai aksi tahap &quot;Tolak&quot;.
+        proyek yang sebenarnya sudah ditahan. Untuk stop permanen, catat Usul stop di menu Weekly, lalu atasan memutuskan.
       </p>
       {!editing ? (
         <>
@@ -658,6 +669,7 @@ export function WorkplanPanel({
   idea,
   canEdit,
   canPropose,
+  isAtasan = false,
   onSaved,
   part = "semua",
 }: {
@@ -666,6 +678,8 @@ export function WorkplanPanel({
   canEdit: boolean;
   /** Boleh mengajukan ide baru (peran BD). */
   canPropose: boolean;
+  /** Keputusan atasan ikut menjawab usul stop yang menunggu. */
+  isAtasan?: boolean;
   onSaved: () => void;
   /** "ringkasan" = kejelasan, objektif & tim, keputusan; "kerja" = alur kerja, update, serah terima */
   part?: "semua" | "ringkasan" | "kerja";
@@ -680,7 +694,7 @@ export function WorkplanPanel({
     <div className="flex min-w-0 flex-col gap-5">
       {ringkasan ? <ClaritySection {...props} /> : null}
       {ringkasan ? <ObjectiveTeamSection {...props} canPropose={canPropose} /> : null}
-      {ringkasan ? <HoldSection {...props} /> : null}
+      {ringkasan ? <HoldSection {...props} isAtasan={isAtasan} /> : null}
       {kerja ? <WorkflowSection {...props} /> : null}
       {kerja ? <UpdatesSection {...props} /> : null}
       {kerja && showHandover ? <HandoverSection {...props} /> : null}
