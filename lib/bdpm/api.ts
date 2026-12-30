@@ -51,6 +51,9 @@ export interface BdpmApi {
   deleteNotulen(id: string): Promise<ApiResult<{ deleted: string }>>;
 }
 
+/** Baca data paling lama 15 detik. Simpan tidak dibatasi: hasilnya bisa saja sudah masuk. */
+const READ_TIMEOUT_MS = 15_000;
+
 function fallback(status: number): T.ApiError {
   if (status === 401) return { status: "unauthorized" };
   if (status === 403) return { status: "forbidden" };
@@ -70,6 +73,7 @@ export function createHttpApi(fetchImpl: typeof fetch = fetch, base = "/api/bdpm
         method,
         credentials: "same-origin",
         cache: "no-store",
+        ...(method === "GET" ? { signal: AbortSignal.timeout(READ_TIMEOUT_MS) } : {}),
         ...(body === undefined
           ? {}
           : {

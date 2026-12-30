@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { AuthUnavailableError, isAuthOutage, withAuthTimeout } from "@/lib/auth/outage";
 import { createServerClientWithCookies } from "./server-client";
 
 /**
@@ -28,7 +29,8 @@ export async function refreshSession(request: NextRequest): Promise<{ response: 
     },
   });
 
-  const { data, error } = await supabase.auth.getClaims();
+  const { data, error } = await withAuthTimeout(supabase.auth.getClaims());
+  if (isAuthOutage(error)) throw new AuthUnavailableError();
   const sub = data?.claims?.sub;
   const userId = !error && typeof sub === "string" && sub.length > 0 ? sub : null;
   return { response: supabaseResponse, userId };
