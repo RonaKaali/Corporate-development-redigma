@@ -196,6 +196,9 @@ export interface WorkplanUpdate {
   on: string;
   note: string;
   by: string;
+  /** Rencana berikutnya dan kendala; mengisi agenda Weekly. */
+  next?: string;
+  blocker?: string;
 }
 
 /** Wawancara kejelasan ide: objektif, sumber, sudah ada yang berhasil, kebutuhan user. */
@@ -215,6 +218,8 @@ export interface WorkplanDecision {
   decision: WeeklyDecisionKind;
   note: string;
   by: string;
+  /** Id usul stop yang dijawab atasan lewat keputusan ini. */
+  answers?: string;
 }
 
 /** Notulensi satu meeting khusus proyek ini. */
@@ -636,4 +641,42 @@ export interface NotulenFull extends NotulenItem {
 export interface NotulenInput {
   meetingOn: string;
   markdown: string;
+}
+
+export type FollowUpStatus = "terbuka" | "selesai" | "batal";
+
+/** Tindak lanjut rapat: satu tugas, satu orang, satu tenggat. */
+export interface FollowUp {
+  id: string;
+  /** Proyek terkait; null = tugas umum divisi. */
+  ideaId: string | null;
+  meetingOn: string;
+  title: string;
+  ownerId: string;
+  dueOn: string;
+  status: FollowUpStatus;
+  doneOn: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface FollowUpInput {
+  ideaId?: string | null;
+  meetingOn: string;
+  title: string;
+  ownerId: string;
+  dueOn: string;
+}
+
+export interface FollowUpPatch {
+  title?: string;
+  ownerId?: string;
+  dueOn?: string;
+  status?: FollowUpStatus;
+}
+
+/** Yang menunggu pengguna ini di luar data dashboard. */
+export interface MyWorkResponse {
+  tasks: (Task & { ideaId: string })[];
+  scopeChanges: (ScopeChange & { ideaId: string })[];
 }

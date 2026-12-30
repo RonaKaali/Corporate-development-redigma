@@ -1,7 +1,7 @@
 import type { ApiResult, BdpmApi } from "./api";
 import type * as T from "./types";
 import { STAGES } from "./types";
-import { handoverMissing, normalizeWorkplan } from "./workplan";
+import { handoverMissing, normalizeWorkplan, todayWib } from "./workplan";
 
 /**
  * API mode demo lokal (NEXT_PUBLIC_BDPM_DEMO=1).
@@ -53,6 +53,7 @@ interface DemoState {
   counter: number;
   ideas: StoredIdea[];
   notulen?: T.NotulenFull[];
+  followUps?: T.FollowUp[];
 }
 
 const MEMBERS: T.Member[] = [
@@ -751,6 +752,46 @@ export function createDemoApi(storage: DemoStorage | null = defaultStorage()): B
       s.notulen = (s.notulen ?? []).filter((n) => n.id !== id);
       save();
       return ok({ deleted: id });
+    },
+    async listFollowUps() {
+      return ok({ ready: true, followUps: clone((load().followUps ?? []).filter((f) => f.status !== "batal")) });
+    },
+    async addFollowUp(input) {
+      const followUp: T.FollowUp = {
+        id: nextId("tugas"), ...input, ideaId: input.ideaId ?? null, status: "terbuka", doneOn: null,
+        createdBy: DEMO_USER_ID, createdAt: new Date().toISOString(),
+      };
+      load().followUps = [...(load().followUps ?? []), followUp];
+      save();
+      return ok({ followUp: clone(followUp) });
+    },
+    async updateFollowUp(id, input) {
+      const found = load().followUps?.find((f) => f.id === id);
+      if (!found) return notFound();
+      Object.assign(found, input);
+      found.doneOn = found.status === "selesai" ? (found.doneOn ?? todayWib()) : null;
+      save();
+      return ok({ followUp: clone(found) });
+    },
+    async myWork() {
+      const ideas = load().ideas;
+      return ok({
+        tasks: clone(ideas.flatMap((i) => i.tasks.filter((t) => t.picUserId === DEMO_USER_ID && t.status !== "selesai").map((t) => ({ ...t, ideaId: i.id })))),
+        scopeChanges: clone(ideas.flatMap((i) => i.scopeChanges.filter((c) => c.status === "diajukan").map((c) => ({ ...c, ideaId: i.id })))),
+      });
+    },
+    async stopIdea(id, reason) {
+      const idea = find(id);
+      if (!idea) return notFound();
+      if (idea.status !== "aktif") return { status: "conflict", currentStage: idea.currentStage };
+      idea.transitions.push({
+        id: nextId("transisi"), ideaId: id, fromStage: idea.currentStage, toStage: "tidak_dilanjutkan", decision: "no_go",
+        deciderId: DEMO_USER_ID, deciderRole: "atasan", reason, criteriaSnapshot: { result: null, configVersion: 0 }, createdAt: new Date().toISOString(),
+      });
+      idea.currentStage = "tidak_dilanjutkan";
+      idea.status = "tidak_dilanjutkan";
+      touch(idea);
+      return ok({ stopped: id });
     },
   };
 }

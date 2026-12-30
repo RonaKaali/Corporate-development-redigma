@@ -1,3 +1,4 @@
+import { HOME_PATH } from "./nav";
 import { createBrowserClient } from "@/lib/supabase/browser";
 import { DEMO_SESSION_NAME, isDemoMode } from "./demo-mode";
 
@@ -27,9 +28,9 @@ export function sessionFromUser(user: {
 
 /** Where to go after login: the `next` query value if it is a same-origin path, else /bdpm. */
 export function safeNext(raw: string | null | undefined): string {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "/bdpm";
-  if (/[\u0000-\u001f]/.test(raw)) return "/bdpm";
-  return raw === "/login" || raw.startsWith("/login?") ? "/bdpm" : raw;
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return HOME_PATH;
+  if (/[\u0000-\u001f]/.test(raw)) return HOME_PATH;
+  return raw === "/login" || raw.startsWith("/login?") ? HOME_PATH : raw;
 }
 
 export type SignInFailure = "invalid" | "network" | "config" | "unknown";

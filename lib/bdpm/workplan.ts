@@ -85,6 +85,8 @@ export function normalizeWorkplan(raw: unknown): ProjectWorkplan {
           on: dateOrNull(p.on) ?? "",
           note: str(p.note).trim(),
           by: str(p.by).trim(),
+          ...(str(p.next).trim() ? { next: str(p.next).trim() } : {}),
+          ...(str(p.blocker).trim() ? { blocker: str(p.blocker).trim() } : {}),
         }))
         .filter((p) => p.on && p.note)
     : [];
@@ -98,6 +100,7 @@ export function normalizeWorkplan(raw: unknown): ProjectWorkplan {
           decision: (p.decision === "hold" || p.decision === "stop" ? p.decision : "lanjut") as WorkplanDecision["decision"],
           note: str(p.note).trim(),
           by: str(p.by).trim(),
+          ...(str(p.answers) ? { answers: str(p.answers) } : {}),
         }))
         .filter((p) => p.on)
     : [];
@@ -375,18 +378,57 @@ export function decisionsForMeeting(decisions: readonly WorkplanDecision[], meet
   });
 }
 
+/**
+ * Usul stop yang belum dijawab atasan (yang terakhir diajukan); null bila tidak ada.
+ * Keputusan lanjut / hold biasa tidak menghapusnya, hanya jawaban atasan (`answers`).
+ */
+export function pendingStop(decisions: readonly WorkplanDecision[]): WorkplanDecision | null {
+  const last = decisions.filter((d) => d.decision === "stop").at(-1);
+  return last && !decisions.some((d) => d.answers === last.id) ? last : null;
+}
+
+/** Kamis yang agendanya sedang disiapkan: hari ini bila Kamis (seharian), selain itu Kamis berikutnya. */
+export function agendaMeeting(today: string): string {
+  const last = lastMeetingOnOrBefore(today);
+  return last === today ? today : new Date(Date.parse(`${last}T00:00:00Z`) + 7 * DAY_MS).toISOString().slice(0, 10);
+}
+
+export interface WeeklyProgress {
+  /** Update sejak rapat sebelumnya, terbaru di atas. */
+  done: WorkplanUpdate[];
+  next: string;
+  blocker: string;
+}
+
+/** Isian opsional pada update progres; yang kosong tidak disimpan. */
+export function updateExtras(next: string, blocker: string): Pick<WorkplanUpdate, "next" | "blocker"> {
+  return { ...(next.trim() ? { next: next.trim() } : {}), ...(blocker.trim() ? { blocker: blocker.trim() } : {}) };
+}
+
+/** Isi agenda Weekly satu proyek, diambil dari update progres dan alur kerja. */
+export function weeklyProgress(wp: ProjectWorkplan, meetingOn: string): WeeklyProgress {
+  const known = sortedUpdates(wp.updates).filter((u) => u.on <= meetingOn);
+  const step = wp.steps[currentStepIndex(wp.steps)];
+  return {
+    done: known.filter((u) => daysBetween(u.on, meetingOn) <= 7),
+    next: known[0]?.next ?? step?.title ?? "",
+    blocker: known[0]?.blocker ?? "",
+  };
+}
+
 /** Ubah hold / lanjut sekaligus mencatatnya di riwayat keputusan. */
 export function changeHold(
   wp: ProjectWorkplan,
-  change: { hold: boolean; wasHold: boolean; reason: string; by: string; today: string; id: string },
+  change: { hold: boolean; wasHold: boolean; reason: string; by: string; today: string; id: string; /** diputuskan atasan, jadi usul stop yang menunggu ikut terjawab */ byAtasan?: boolean },
 ): ProjectWorkplan {
   const { hold, wasHold, reason, by, today, id } = change;
+  const stop = change.byAtasan ? pendingStop(wp.decisions) : null;
   return {
     ...wp,
     holdReason: hold ? reason : "",
     holdDecidedBy: hold ? by : "",
     holdSince: hold ? (wasHold && wp.holdSince ? wp.holdSince : today) : null,
-    decisions: [...wp.decisions, { id, on: today, decision: hold ? "hold" : "lanjut", note: reason, by: by || "—" }],
+    decisions: [...wp.decisions, { id, on: today, decision: hold ? "hold" : "lanjut", note: reason, by: by || "—", ...(stop ? { answers: stop.id } : {}) }],
   };
 }
 

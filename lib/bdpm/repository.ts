@@ -51,6 +51,10 @@ import type {
   UpdateIdeaInput,
   WeeklyReport,
   WorkplanHandover,
+  FollowUp,
+  FollowUpInput,
+  FollowUpPatch,
+  MyWorkResponse,
   NotulenFull,
   NotulenInput,
   NotulenItem,
@@ -102,6 +106,7 @@ const CLOSING = [
 ] as const;
 const REJECTION = ["id", "ideaId", "recipientName", "recipientContact", "body", "channel", "createdAt"] as const;
 const NOTULEN = ["id", "meetingOn", "createdBy", "createdAt"] as const;
+const FOLLOW_UP = ["id", "ideaId", "meetingOn", "title", "ownerId", "dueOn", "status", "doneOn", "createdBy", "createdAt"] as const;
 const IDEA_BASE = "id,title,summary,current_stage,status,bd_id,pm_id,atasan_id,created_at,updated_at";
 /** Kolom objective & rencana kerja (migrasi 20261222120000_bdpm_objective_workplan.sql). */
 export const OBJECTIVE_KEYS = [
@@ -138,6 +143,7 @@ export const SELECTED_COLUMNS: Record<string, readonly string[]> = {
   closings: CLOSING,
   rejection_notices: REJECTION,
   weekly_notulen: [...NOTULEN, "markdown"],
+  follow_ups: FOLLOW_UP,
   ideas: IDEA_CORE.split(","),
   ...Object.fromEntries(Object.values(CHILDREN).map((spec) => [spec.table, spec.keys])),
 };
@@ -747,7 +753,7 @@ export async function listOpenEscalations(db: BdpmDb): Promise<Escalation[]> {
   return found.map((row) => pick<Escalation>(row, ESCALATION));
 }
 
-/** Tabel arsip notulen belum dibuat (migrasinya dijalankan manual). */
+/** Tabelnya belum dibuat (migrasi dijalankan manual). */
 const tableMissing = (error: unknown): boolean =>
   error instanceof BdpmDbError && (error.code === "PGRST205" || error.code === "42P01");
 
@@ -782,4 +788,63 @@ export async function createNotulen(db: BdpmDb, actor: Actor, input: NotulenInpu
 /** Hanya pembuatnya atau atasan (diperiksa database). */
 export async function deleteNotulen(db: BdpmDb, id: string): Promise<void> {
   await oneRow(db.from("weekly_notulen").delete().eq("id", id).select("id").maybeSingle());
+}
+
+/** Tindak lanjut rapat yang tidak dibatalkan, terbaru di atas. `ready: false` = tabelnya belum ada di database. */
+export async function listFollowUps(db: BdpmDb): Promise<{ ready: boolean; followUps: FollowUp[] }> {
+  try {
+    // Yang terbuka diambil terpisah supaya tidak pernah terpotong oleh riwayat yang sudah selesai.
+    const [open, done] = await Promise.all([
+      rows(db.from("follow_ups").select(columns(FOLLOW_UP)).eq("status", "terbuka").order("due_on", { ascending: true }).limit(500)),
+      rows(db.from("follow_ups").select(columns(FOLLOW_UP)).eq("status", "selesai").order("done_on", { ascending: false }).limit(200)),
+    ]);
+    return { ready: true, followUps: [...open, ...done].map((row) => pick<FollowUp>(row, FOLLOW_UP)) };
+  } catch (error) {
+    if (tableMissing(error)) return { ready: false, followUps: [] };
+    throw error;
+  }
+}
+
+export async function createFollowUp(db: BdpmDb, actor: Actor, input: FollowUpInput): Promise<FollowUp> {
+  try {
+    return pick<FollowUp>(
+      await oneRow(db.from("follow_ups").insert(toDbRow({ ...input, createdBy: actor.userId })).select(columns(FOLLOW_UP)).maybeSingle()),
+      FOLLOW_UP,
+    );
+  } catch (error) {
+    if (tableMissing(error)) throw new BdpmHttpError(503, { status: "unavailable" });
+    throw error;
+  }
+}
+
+/** Yang ditugasi hanya menandai selesai; isi tugas diubah pembuatnya atau atasan (diperiksa lagi di database). */
+export async function updateFollowUp(db: BdpmDb, actor: Actor, id: string, input: FollowUpPatch): Promise<FollowUp> {
+  const current = await oneRow(db.from("follow_ups").select("owner_id,created_by").eq("id", id).maybeSingle());
+  const manages = current.created_by === actor.userId || actor.roles.includes("atasan");
+  const onlyDone = Object.keys(input).every((key) => key === "status") && input.status !== "batal";
+  if (!manages && !(current.owner_id === actor.userId && onlyDone)) throw forbidden();
+  return pick<FollowUp>(
+    await oneRow(db.from("follow_ups").update(toDbRow(input)).eq("id", id).select(columns(FOLLOW_UP)).maybeSingle()),
+    FOLLOW_UP,
+  );
+}
+
+/** Hentikan proyek dari tahap mana pun lewat RPC (database menolak bila bukan atasan). */
+export async function stopIdea(db: BdpmDb, ideaId: string, reason: string): Promise<void> {
+  await rpcData(db.rpc("stop_idea", { p_idea_id: ideaId, p_reason: reason }));
+}
+
+export async function listMyWork(db: BdpmDb, actor: Actor): Promise<MyWorkResponse> {
+  const taskKeys = ["ideaId", ...CHILDREN.tasks.keys];
+  const scopeKeys = ["ideaId", ...SCOPE_CHANGE];
+  const [tasks, scopeChanges] = await Promise.all([
+    rows(db.from("tasks").select(columns(taskKeys)).eq("pic_user_id", actor.userId).neq("status", "selesai").order("due_on", { ascending: true }).limit(200)),
+    actor.roles.includes("atasan")
+      ? rows(db.from("scope_changes").select(columns(scopeKeys)).eq("status", "diajukan").order("created_at", { ascending: true }).limit(200))
+      : Promise.resolve([]),
+  ]);
+  return {
+    tasks: tasks.map((row) => pick<MyWorkResponse["tasks"][number]>(row, taskKeys)),
+    scopeChanges: scopeChanges.map((row) => pick<MyWorkResponse["scopeChanges"][number]>(row, scopeKeys)),
+  };
 }

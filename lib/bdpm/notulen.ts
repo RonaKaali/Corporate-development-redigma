@@ -66,6 +66,14 @@ export function formatTanggalPanjang(date: string): string {
   return new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
 }
 
+export interface NotulenTask {
+  title: string;
+  owner: string;
+  dueOn: string;
+  project: string | null;
+  done: boolean;
+}
+
 export interface NotulenInput {
   date: string;
   participants: string;
@@ -75,6 +83,8 @@ export interface NotulenInput {
   transcript: string;
   ideas: readonly IdeaSummary[];
   today: string;
+  /** Tugas dari rapat ini dan yang masih terbuka dari rapat sebelumnya. */
+  tasks?: readonly NotulenTask[];
   /** batas kutipan transkrip per proyek */
   maxQuotes?: number;
 }
@@ -145,6 +155,13 @@ export function buildNotulen(input: NotulenInput): string {
   out.push("## 3. Keputusan & tindak lanjut", "");
   if (decisionsToday.length) for (const d of decisionsToday) out.push(`- ${d}`);
   else out.push("- Belum ada keputusan yang dicatat di aplikasi untuk rapat ini.");
+  if (input.tasks?.length) {
+    out.push("", "### Tugas", "", "| Tugas | Siapa | Tenggat | Proyek | Status |", "|---|---|---|---|---|");
+    for (const t of input.tasks) {
+      out.push(`| ${cell(t.title)} | ${cell(t.owner)} | ${formatTanggalId(t.dueOn)} | ${cell(t.project ?? "Umum")} | ${t.done ? "Selesai" : t.dueOn < today ? "Lewat tenggat" : "Terbuka"} |`);
+    }
+    out.push("");
+  }
   const stale = discussed.filter((i) => isStale(i, today)).map((i) => i.title);
   if (stale.length) out.push(`- Perlu update progres: ${stale.join(", ")}`);
   if (undecided.length && decisionsToday.length) out.push(`- Belum ada keputusan: ${undecided.join(", ")}`);

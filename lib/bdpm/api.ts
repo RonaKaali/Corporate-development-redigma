@@ -49,6 +49,13 @@ export interface BdpmApi {
   getNotulen(id: string): Promise<ApiResult<{ notulen: T.NotulenFull }>>;
   addNotulen(input: T.NotulenInput): Promise<ApiResult<{ notulen: T.NotulenItem }>>;
   deleteNotulen(id: string): Promise<ApiResult<{ deleted: string }>>;
+  /** Tindak lanjut rapat; `ready: false` = tabelnya belum ada di database. */
+  listFollowUps(): Promise<ApiResult<{ ready: boolean; followUps: T.FollowUp[] }>>;
+  addFollowUp(input: T.FollowUpInput): Promise<ApiResult<{ followUp: T.FollowUp }>>;
+  updateFollowUp(id: string, input: T.FollowUpPatch): Promise<ApiResult<{ followUp: T.FollowUp }>>;
+  myWork(): Promise<ApiResult<T.MyWorkResponse>>;
+  /** Atasan menghentikan proyek dari tahap mana pun. */
+  stopIdea(id: string, reason: string): Promise<ApiResult<{ stopped: string }>>;
 }
 
 /** Baca data paling lama 15 detik. Simpan tidak dibatasi: hasilnya bisa saja sudah masuk. */
@@ -156,6 +163,11 @@ export function createHttpApi(fetchImpl: typeof fetch = fetch, base = "/api/bdpm
     getNotulen: (notulenId) => request("GET", `/notulen/${id(notulenId)}`),
     addNotulen: (input) => request("POST", "/notulen", input),
     deleteNotulen: (notulenId) => request("DELETE", `/notulen/${id(notulenId)}`),
+    listFollowUps: () => request("GET", "/follow-ups"),
+    addFollowUp: (input) => request("POST", "/follow-ups", input),
+    updateFollowUp: (followUpId, input) => request("PATCH", `/follow-ups/${id(followUpId)}`, input),
+    myWork: () => request("GET", "/my-work"),
+    stopIdea: (ideaId, reason) => request("POST", `/ideas/${id(ideaId)}/stop`, { reason }),
   };
 }
 

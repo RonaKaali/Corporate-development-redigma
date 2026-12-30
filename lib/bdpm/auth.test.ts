@@ -220,12 +220,12 @@ describe("safeNext", () => {
   it("keeps same-origin paths and rejects everything else", () => {
     expect(safeNext("/bdpm/pipeline")).toBe("/bdpm/pipeline");
     expect(safeNext("/bdpm/ide/abc?x=1")).toBe("/bdpm/ide/abc?x=1");
-    expect(safeNext(null)).toBe("/bdpm");
-    expect(safeNext("")).toBe("/bdpm");
-    expect(safeNext("https://evil.example")).toBe("/bdpm");
-    expect(safeNext("//evil.example")).toBe("/bdpm");
-    expect(safeNext("/\\evil.example")).toBe("/bdpm");
-    expect(safeNext("/login")).toBe("/bdpm");
+    expect(safeNext(null)).toBe("/bdpm/tugasku");
+    expect(safeNext("")).toBe("/bdpm/tugasku");
+    expect(safeNext("https://evil.example")).toBe("/bdpm/tugasku");
+    expect(safeNext("//evil.example")).toBe("/bdpm/tugasku");
+    expect(safeNext("/\\evil.example")).toBe("/bdpm/tugasku");
+    expect(safeNext("/login")).toBe("/bdpm/tugasku");
   });
 });
 

@@ -16,7 +16,7 @@ vi.mock("@/lib/bdpm/auth", () => ({ getBdpmAuth: () => ({ signOut: async () => {
 import { BdpmShell } from "@/components/bdpm/shell";
 import { BDPM_NAV, SIGN_OUT_LABEL } from "@/lib/bdpm/nav";
 
-const EXPECTED = ["Dashboard", "Proyek", "Pipeline", "Kalender", "Weekly", "Tim", "Ide baru"];
+const EXPECTED = ["Tugasku", "Dashboard", "Proyek", "Pipeline", "Kalender", "Weekly", "Tim", "Ide baru"];
 const SUPER_APP = ["Beranda", "Pesanan", "Kirim", "CS", "Lainnya", "Pantau Token AI", "Pengaturan AI"];
 
 function render(): string {
@@ -35,7 +35,7 @@ function labelsOf(block: string): string[] {
 }
 
 describe("navigasi BD/PM", () => {
-  it("daftar navigasi persis Dashboard, Proyek, Pipeline, Kalender, Weekly, Tim, Ide baru", () => {
+  it("daftar navigasi persis Tugasku, Dashboard, Proyek, Pipeline, Kalender, Weekly, Tim, Ide baru", () => {
     expect(BDPM_NAV.map((i) => i.label)).toEqual(EXPECTED);
     expect(SIGN_OUT_LABEL).toBe("Keluar");
   });

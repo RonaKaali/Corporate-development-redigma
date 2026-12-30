@@ -9,6 +9,7 @@ import {
   lastUpdateOn,
   needsFollowUp,
   normalizeWorkplan,
+  pendingStop,
 } from "./workplan";
 
 /**
@@ -38,6 +39,7 @@ export function isStale(idea: IdeaSummary, today: string): boolean {
 // ---------------------------------------------------------------------------
 
 export type AttentionKind =
+  | "usul_stop"
   | "terlambat"
   | "deadline_dekat"
   | "follow_up"
@@ -66,6 +68,8 @@ export function attentionItems(ideas: readonly IdeaSummary[], today: string): At
       out.push({ ideaId: idea.id, title: idea.title, kind, label, severity });
     const step = stepIndexOf(idea.currentStage);
 
+    const stop = pendingStop(wp.decisions);
+    if (stop) push("usul_stop", `Usul stop sejak ${formatTanggalId(stop.on)}, menunggu keputusan atasan`, "tinggi");
     if (idea.onHold) {
       if (!wp.holdReason.trim()) push("hold_tanpa_alasan", "Hold tanpa alasan tercatat", "sedang");
       continue;
@@ -224,7 +228,7 @@ export const DECISION_KIND_LABELS: Record<WeeklyDecisionKind, string> = {
 };
 
 /** Teks ringkasan weekly siap tempel ke grup WhatsApp. */
-export function weeklySummaryText(ideas: readonly IdeaSummary[], meetingDate: string, today: string): string {
+export function weeklySummaryText(ideas: readonly IdeaSummary[], meetingDate: string, today: string, tasks: readonly string[] = []): string {
   const lines: string[] = [`*Weekly Corporate Development — ${formatTanggalId(meetingDate)}*`, ""];
   const active = ideas.filter((i) => i.status === "aktif");
   const ordered = [...active].sort((a, b) => stepIndexOf(a.currentStage) - stepIndexOf(b.currentStage));
@@ -243,6 +247,7 @@ export function weeklySummaryText(ideas: readonly IdeaSummary[], meetingDate: st
     }
     if (isStale(idea, today)) lines.push("  ⚠ Perlu update progres");
   }
+  if (tasks.length) lines.push("", "*Tugas:*", ...tasks.map((t) => `• ${t}`));
   const done = ideas.filter((i) => i.status === "selesai");
   if (done.length) {
     lines.push("", `Selesai (sudah dipakai user): ${done.map((i) => i.title).join(", ")}`);
@@ -290,6 +295,7 @@ export type AttentionAction =
   | { kind: "open"; label: string; tab: DetailTabKey; focus?: string; edit?: boolean };
 
 const ACTIONS: Record<AttentionKind, AttentionAction> = {
+  usul_stop: { kind: "open", label: "Buka usul stop", tab: "ringkasan", focus: "usul-stop" },
   follow_up: { kind: "quick_update", label: "Tulis update" },
   terlambat: { kind: "open", label: "Ubah target", tab: "ringkasan", edit: true },
   deadline_dekat: { kind: "open", label: "Cek alur kerja", tab: "kerja", focus: "wp-flow" },

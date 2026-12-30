@@ -987,5 +987,10 @@ export function createMockApi(opts: {
     getNotulen: async () => ({ status: "error" }),
     addNotulen: async () => ({ status: "error" }),
     deleteNotulen: async () => ({ status: "error" }),
+    listFollowUps: async () => ({ status: "error" }),
+    addFollowUp: async () => ({ status: "error" }),
+    updateFollowUp: async () => ({ status: "error" }),
+    myWork: async () => ({ status: "error" }),
+    stopIdea: async () => ({ status: "error" }),
   };
 }

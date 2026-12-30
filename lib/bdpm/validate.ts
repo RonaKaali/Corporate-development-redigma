@@ -22,6 +22,8 @@ import type {
   TransitionInput,
   UpdateIdeaInput,
   WeeklyReportInput,
+  FollowUpInput,
+  FollowUpPatch,
 } from "./types";
 
 export interface InputIssue {
@@ -493,11 +495,39 @@ export function parseClosing(body: unknown): ClosingInput {
   );
 }
 
+/** Sama dengan batas di tabel bdpm.follow_ups. */
+export const FOLLOW_UP_MAX = 500;
+
 /** Batas panjang satu notulen weekly (termasuk lampiran transkrip). */
 export const MAX_NOTULEN_CHARS = 2_000_000;
 
 export function parseNotulen(body: unknown): NotulenInput {
   return run<NotulenInput>(body, { meetingOn: req(date), markdown: req(text(MAX_NOTULEN_CHARS, true)) }, false);
+}
+
+const followUpFields: Record<string, Field> = {
+  ideaId: opt(nullable(uuid)),
+  meetingOn: req(date),
+  title: req(text(FOLLOW_UP_MAX, true)),
+  ownerId: req(uuid),
+  dueOn: req(date),
+};
+
+export function parseFollowUp(body: unknown): FollowUpInput {
+  return run<FollowUpInput>(body, followUpFields, false, (out, issues) => {
+    if (typeof out.dueOn === "string" && typeof out.meetingOn === "string" && out.dueOn < out.meetingOn) {
+      issues.push({ path: "dueOn", message: "tenggat tidak boleh sebelum tanggal rapat" });
+    }
+  });
+}
+
+export function parseFollowUpPatch(body: unknown): FollowUpPatch {
+  const { title, ownerId, dueOn } = followUpFields;
+  return run<FollowUpPatch>(body, { title, ownerId, dueOn, status: req(oneOf(["terbuka", "selesai", "batal"])) }, true);
+}
+
+export function parseStop(body: unknown): { reason: string } {
+  return run<{ reason: string }>(body, { reason: req(text(MEDIUM, true)) }, false);
 }
 
 export function parseUuidParam(value: string, path: string): string {
